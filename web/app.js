@@ -228,6 +228,19 @@
     tour8t: "Your referral link", tour8b: "Share it. Everyone who joins with it and saves a username counts as your referral.",
     tour9t: "Status bar", tour9b: "Live traders, gas and network status. Replay this tutorial from here any time.",
   });
+  Object.assign(T, {
+    colSearch: "Search", colQb: "Quick buy amount (ETH). Set it and Yes / No buy instantly.", colFilters: "Filters",
+    fAgeMin: "Min age (min)", fAgeMax: "Max age (min)", fDevMin: "Dev questions ≥", fDevMax: "Dev questions ≤", fTrMin: "Traders ≥", fVolMin: "Volume ≥ (ETH)", fStakeMin: "Stake ≥ (ETH)", fPMin: "Yes % ≥", fPMax: "Yes % ≤", fApply: "Done",
+    devShort: "Dev", qbNeedWallet: "Connect your wallet to quick buy.", qbDone: "Bought {side} · {amt} ETH",
+    rTabRewards: "Rewards", rTabBoard: "Leaderboard", rTabRanks: "Ranks", claimAll: "Claim all",
+    rxRewards: "{x}X Rewards", rxRefs: "{n} referrals", pointsLbl: "Points", earnedLbl: "Earned",
+    editRef: "Edit referral", shareRef: "Share referral", nextRank: "Next rank: {r} · {x}X rewards", almost: "Earn {xp} more XP to reach {r}", topRank: "Top rank reached",
+    chartTitle: "Creator earnings", chartEmpty: "Open a market to start earning.", claimTitle: "Claim", claimBtn: "Claim ETH", claimNote: "Creator fees from your markets, paid by the contract to the connected wallet.",
+    questsTitle: "Quests", q1: "Open {n} more market(s)", q2: "Make {n} more trade(s)", q3: "Bring {n} more referral(s)", q4: "Trade {n} more ETH",
+    activity2: "Activity", refsTitle: "Referrals", refWallet: "Wallet", refJoined: "Date joined", refRank: "Rank", refPoints: "Points", refNone: "Nobody joined with your link yet.", refLogsOff: "The network did not return the referral history. The count above is still exact.",
+    lbTitle: "Leaderboard", lbSub: "Points = XP earned in each rank × that rank's multiplier.", ranksSub: "Your rank comes from XP. Points earned inside a rank are multiplied by its multiplier.", fromXp: "From {xp} XP", multiplier: "Multiplier",
+    connectToSee: "Connect your wallet to see your rank, points and referrals.",
+  });
   const lang = "en";
   const t = (k, v) => {
     let s = T[k] ?? k;
@@ -477,7 +490,7 @@
     trades: {}, takes: {}, leaders: null, homeTakes: [],
     hub: { on: !!HUB, paid: new Map(), profile: null, table: null, count: 0 },
     names: new Map(), usd: 0, net: { ok: null, gas: null, block: 0 },
-    rw: { name: "", err: "" },
+    rw: { name: "", err: "", edit: false }, rwTab: "rewards", refs: null, series: null, lb: null,
     ui: { f: { traders: "", vol: "", stake: "" }, rw: 50, cat: "all", q: "", sort: "featured", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
     busy: null,
     form: { q: "", d: "", cat: (CFG.categories || ["Crypto"])[0], img: "", t: "", l: "", err: "" },
@@ -501,7 +514,18 @@
     return b.liquidity > a.liquidity ? 1 : b.liquidity < a.liquidity ? -1 : b.volume > a.volume ? 1 : b.volume < a.volume ? -1 : a.id - b.id;
   };
   const who = (a) => { const n = a && S.names.get(a.toLowerCase()); return n ? "@" + n : short(a); };
-  const LV = () => t("lvNames").split(",");
+  const RANKS = [
+    { n: "Iron", c: "#8b9099", x: 1 }, { n: "Bronze", c: "#c47a3d", x: 1.2 }, { n: "Silver", c: "#c9ced6", x: 1.5 }, { n: "Gold", c: "#f5c243", x: 2 },
+    { n: "Platinum", c: "#5ec8ff", x: 2.5 }, { n: "Diamond", c: "#a98cff", x: 3 }, { n: "Master", c: "#ff7a66", x: 4 }, { n: "Legend", c: "#3cf0a8", x: 5 },
+  ];
+  const LV = () => RANKS.map((r) => r.n);
+  const xpTable = () => (S.hub.table && S.hub.table.xp) || [0, 100, 300, 700, 1500, 3000, 6000, 12000];
+  const rankOfXp = (xp) => { const tb = xpTable(); let r = 0; for (let i = 0; i < tb.length; i++) if (xp >= tb[i]) r = i; return r; };
+  // points: XP earned inside each rank band × that rank's multiplier (like tax brackets, never goes down)
+  const pointsOf = (xp) => { const tb = xpTable(); let p = 0; for (let i = 0; i < tb.length; i++) { const lo = tb[i], hi = i + 1 < tb.length ? tb[i + 1] : Infinity; if (xp > lo) p += (Math.min(xp, hi) - lo) * RANKS[i].x; } return Math.round(p); };
+  const rankIcon = (i, size = 18) => { const r = RANKS[i] || RANKS[0]; return `<svg class="rk" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500 21.100 6.750v10.500L12 22.500 2.900 17.250V6.750z" fill="${r.c}"/><path d="M12 1.500 21.100 6.750v10.500L12 22.500z" fill="#000" opacity=".14"/><path d="M12 7.200 16.600 15.300H7.400z" fill="#0b0c0f" opacity=".82"/>${i >= 4 ? '<path d="M12 10.200 14.300 14.100H9.700z" fill="' + r.c + '"/>' : ""}</svg>`; };
+  const rankTag = (i, size = 14) => `<span class="rk-tag" style="--rk:${RANKS[i].c}">${rankIcon(i, size)}${RANKS[i].n}</span>`;
+  const avatar = (addr, size = 72) => { const h = parseInt((addr || "0x0").slice(2, 8), 16) || 0, a = h % 360, b = (a + 70 + (h >> 8) % 120) % 360; return `<span class="ava" style="width:${size}px;height:${size}px;background:radial-gradient(circle at 30% 25%, hsl(${b} 85% 70%), transparent 55%), linear-gradient(135deg, hsl(${a} 70% 45%), hsl(${b} 75% 30%))"></span>`; };
   const usdOf = (wei) => (S.usd ? Math.round(Number(ethers.formatEther(wei)) * S.usd).toLocaleString("en-US") : "");
   const boostRank = (m) => { if (paidUntilOf(m)) return 0; const i = S.markets.filter((x) => statusOf(x) === "open" && !paidUntilOf(x)).sort(byStake).findIndex((x) => x.id === m.id); return i >= 0 && i < 3 ? i + 1 : 0; };
 
@@ -514,12 +538,41 @@
     } else if (r.name === "leaders" || r.name === "rewards") {
       S.leaders = await api.loadLeaders(S.info.accountCount);
       if (hubRead) await Hub.names(S.leaders.map((x) => x.addr));
+      if (r.name === "rewards" && hubRead) await loadRewardsData();
     } else if (r.name === "home") {
       const ms = S.markets.filter((m) => m.takeCount > 0).sort((a, b) => b.lastTradeAt - a.lastTradeAt).slice(0, 8);
       const lists = await Promise.all(ms.map((m) => api.loadTakes(m.id, m.takeCount).then((xs) => xs.slice(-3).map((x) => ({ ...x, marketId: m.id })))));
       S.homeTakes = lists.flat().sort((a, b) => b.time - a.time).slice(0, 9);
       if (hubRead) await Hub.names([...S.homeTakes.map((x) => x.author), ...S.feed.slice(0, 14).map((f) => f.trader)]);
     }
+  }
+  async function loadRewardsData() {
+    // leaderboard: exact XP (incl. referrals) for the most active accounts
+    const baseXp = (x) => x.marketsCreated * 100 + x.trades * 10 + Number(x.volume / 10n ** 16n) + Number(x.creatorVolume / 10n ** 16n) * 2;
+    const top = [...(S.leaders || [])].sort((a, b) => baseXp(b) - baseXp(a)).slice(0, 40);
+    const profs = await Promise.all(top.map((x) => hubRead.profileOf(x.addr).catch(() => null)));
+    S.lb = top.map((x, i) => ({ addr: x.addr, xp: profs[i] ? Number(profs[i].xp) : baseXp(x), refs: profs[i] ? Number(profs[i].referrals) : 0 })).map((x) => ({ ...x, pts: pointsOf(x.xp), rank: rankOfXp(x.xp) })).sort((a, b) => b.pts - a.pts);
+    if (!S.account) { S.refs = null; S.series = null; return; }
+    // referral history from the contract's events
+    try {
+      const c = new ethers.Contract(HUB, HUB_ABI, netProvider);
+      const logs = await c.queryFilter(c.filters.ReferrerSet(null, S.account), 0, "latest");
+      const rows = await Promise.all(logs.slice(-50).map(async (l) => {
+        const who = l.args[0], [b, p] = await Promise.all([netProvider.getBlock(l.blockNumber), hubRead.profileOf(who)]);
+        return { addr: who, time: b ? b.timestamp : 0, xp: Number(p.xp) };
+      }));
+      await Hub.names(rows.map((x) => x.addr));
+      S.refs = { ok: true, rows: rows.reverse() };
+    } catch (e) { console.error(e); S.refs = { ok: false, rows: [] }; }
+    // creator earnings over the last 14 days, from trades on your markets
+    try {
+      const mine = S.markets.filter((m) => same(m.creator, S.account) && m.tradeCount > 0).slice(-12);
+      const lists = await Promise.all(mine.map((m) => api.loadTrades(m.id, m.tradeCount)));
+      const day = 86400, end = Math.floor(nowS() / day) * day, start = end - 13 * day, pts = new Array(14).fill(0n);
+      let before = 0n;
+      lists.flat().forEach((tr) => { const fee = (tr.eth * BigInt(S.info.creatorFeeBps)) / 10000n; const d = Math.floor(tr.time / day) * day; if (d < start) before += fee; else pts[Math.min(13, (d - start) / day)] += fee; });
+      let acc = before; S.series = { start, vals: pts.map((v) => (acc += v)) };
+    } catch (e) { console.error(e); S.series = null; }
   }
   async function refreshNet() {
     try {
@@ -644,6 +697,13 @@
     x: `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M7.100 5.100L11.400 0h-1L6.700 4.400 3.700 0H.3l4.500 6.600L.3 12h1l4-4.600 3.200 4.600h3.400zM5.700 6.800l-.5-.7L1.700.8h1.600l2.900 4.100.5.700 3.800 5.400H8.900z" fill="currentColor"/></svg>`,
     discord: `<svg width="13" height="12" viewBox="0 0 13 10" aria-hidden="true"><path d="M11 .8A10.700 10.700 0 0 0 8.300 0l-.3.700a9.900 9.900 0 0 0-3 0L4.700 0A10.700 10.700 0 0 0 2 .8 11.200 11.200 0 0 0 .1 8.400 10.800 10.800 0 0 0 3.400 10l.7-1.100a7 7 0 0 1-1.100-.5l.3-.2a7.700 7.700 0 0 0 6.400 0l.3.200a7 7 0 0 1-1.100.5l.7 1.100a10.700 10.700 0 0 0 3.300-1.600A11.200 11.200 0 0 0 11 .8zM4.400 6.900c-.6 0-1.200-.6-1.200-1.300s.5-1.300 1.200-1.300 1.200.6 1.200 1.300-.5 1.300-1.200 1.300zm4.300 0c-.6 0-1.200-.6-1.200-1.300s.5-1.300 1.200-1.300 1.200.6 1.200 1.300-.5 1.300-1.200 1.300z" fill="currentColor"/></svg>`,
     user: `<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="3.600" r="2.600" fill="currentColor"/><path d="M1 11.500c.4-3 2.400-4.300 5-4.300s4.600 1.300 5 4.300z" fill="currentColor"/></svg>`,
+    up: `<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1 9 6H6.300v3H3.700V6H1z" fill="currentColor"/></svg>`,
+    chart: `<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.400" aria-hidden="true"><rect x="1.500" y="1.500" width="11" height="11" rx="2"/><path d="M4 9.500 6.300 7l1.700 1.600L10.500 5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    spark: `<svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 .8 8.400 5.600 13.200 7 8.400 8.400 7 13.200 5.600 8.400.8 7 5.600 5.600z" fill="currentColor"/></svg>`,
+    search: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.400" aria-hidden="true"><circle cx="5.200" cy="5.200" r="3.900"/><path d="M8.100 8.100 11 11" stroke-linecap="round"/></svg>`,
+    sliders: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linecap="round" aria-hidden="true"><path d="M2 3.500h6M11 3.500h1M2 10.500h1M6 10.500h6"/><circle cx="9.500" cy="3.500" r="1.500"/><circle cx="4.500" cy="10.500" r="1.500"/></svg>`,
+    eth: `<svg width="9" height="13" viewBox="0 0 9 14" aria-hidden="true"><path d="M4.500 0 0 7.300l4.500 2.600L9 7.300z" fill="currentColor"/><path d="M4.500 10.700 0 8.100 4.500 14 9 8.100z" fill="currentColor" opacity=".6"/></svg>`,
+    pts: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 14.100 4.500v7L8 15 1.900 11.500v-7z" fill="none" stroke="currentColor" stroke-width="1.500"/><path d="M8 5 11 10H5z" fill="currentColor"/></svg>`,
     bolt: `<svg width="9" height="12" viewBox="0 0 9 12" aria-hidden="true"><path d="M5.500 0L0 7h3.500L3 12l6-7.500H5.300z" fill="currentColor"/></svg>`,
     copy: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.500"/><path d="M8 4V2.500A1.500 1.500 0 0 0 6.500 1h-4A1.500 1.500 0 0 0 1 2.500v4A1.500 1.500 0 0 0 2.500 8H4"/></svg>`,
     back: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7.5 2L3.5 6l4 4"/></svg>`,
@@ -679,7 +739,7 @@
     let right;
     if (r.name === "home") right = `<a class="pill" href="#/markets">${t("openApp")}</a>`;
     else if (!LIVE) right = r.name === "deploy" ? "" : `<a class="pill" href="#/launch">${t("launch")}</a>`;
-    else if (S.account) right = `<button class="pill ghost" data-act="disconnect" title="${t("disconnect")}"><span class="num">${fmtEth(S.eth, 3)} ETH</span><span class="dim">${who(S.account)}</span></button>`;
+    else if (S.account) right = `<button class="pill ghost" data-act="disconnect" title="${t("disconnect")}"><span class="num">${fmtEth(S.eth, 3)} ETH</span><span class="dim">${short(S.account)}</span></button>`;
     else right = `<button class="pill" data-act="connect">${t("connect")}</button>`;
     $("#bar").innerHTML = `
       <a class="brand" href="#/" aria-label="Callit">${LOGO}<span>CALLIT</span></a>
@@ -687,7 +747,7 @@
       <div class="tools">
         ${LIVE ? "" : chip}
         ${caChip("ca")}
-        ${S.hub.profile && S.hub.profile.name ? `<a class="me-chip" href="#/rewards"><b>${esc("@" + S.hub.profile.name)}</b><span class="num">Lv ${S.hub.profile.level}</span></a>` : ""}
+        ${S.hub.profile && S.hub.profile.name ? `<a class="me-chip" href="#/rewards">${rankIcon(S.hub.profile.level - 1, 16)}<b>${esc("@" + S.hub.profile.name)}</b></a>` : ""}
         ${right}
       </div>`;
     $("#mnav").innerHTML = r.name === "home" ? "" : links;
@@ -698,8 +758,8 @@
   const gate = (title) => `<div class="wrap"><div class="page-head"><h1 class="title">${title}</h1></div>${notLive()}</div>${footer()}`;
   const footer = () => "";
   const caChip = (cls) => CA
-    ? `<button class="${cls}" data-act="copyca" title="${t("caCopy")}"><b>CA</b><span class="num">${cls === "ca" ? short(CA) : esc(CA)}</span>${I.copy}</button>`
-    : `<span class="${cls} off" title="${t("caTitleSoon")}"><b>CA</b><span>${t("caSoonShort")}</span></span>`;
+    ? `<button class="${cls} ca2" data-act="copyca" title="${t("caCopy")}"><b>CA</b><span class="num">${short(CA)}</span><i>${I.copy}<em>${t("caCopyBtn")}</em></i></button>`
+    : `<span class="${cls} ca2 off" title="${t("caTitleSoon")}"><b>CA</b><span>${t("caSoonShort")}</span><i>${I.copy}</i></span>`;
   function statusHtml() {
     const n = S.net, live = n.ok;
     const st = !LIVE ? `<span class="sb-st pre"><i></i>${t("sbPre")}</span>` : live === false ? `<span class="sb-st down"><i></i>${t("sbDown")}</span>` : `<span class="sb-st"><i></i>${t("sbLive")}</span>`;
@@ -913,40 +973,62 @@
   }
   const BOARD = Object.assign({ newMinutes: 10, midMinutes: 20 }, CFG.board || {});
   const ageShort = (sec) => { const a = Math.max(0, nowS() - sec); return a < 60 ? a + "s" : a < 3600 ? Math.floor(a / 60) + "m" : a < 86400 ? Math.floor(a / 3600) + "h" : Math.floor(a / 86400) + "d"; };
-  function boardFilter() {
-    const u = S.ui, f = u.f, q = u.q.trim().toLowerCase();
-    const minVol = parseAmount(f.vol) || 0n, minStake = parseAmount(f.stake) || 0n, minTr = Number(f.traders) || 0;
-    const big = (k) => (a, b) => (b[k] > a[k] ? 1 : b[k] < a[k] ? -1 : 0);
-    const by = { featured: byStake, new: (a, b) => b.createdAt - a.createdAt, volume: big("volume"), traders: (a, b) => b.traders - a.traders, hot: hotSort, ending: (a, b) => a.closeTime - b.closeTime };
+  const COLS = ["new", "mid", "old"];
+  const EMPTY_F = { ageMin: "", ageMax: "", devMin: "", devMax: "", trMin: "", volMin: "", stakeMin: "", pMin: "", pMax: "" };
+  const colDefault = () => ({ q: "", open: false, f: { ...EMPTY_F }, p: 0, presets: ["0.005", "0.01", "0.05"] });
+  S.cols = (() => { try { const j = JSON.parse(LS.get("callit.cols") || "null"); if (j && j.new) { for (const k of COLS) { j[k] = { ...colDefault(), ...j[k], open: false, f: { ...EMPTY_F, ...(j[k].f || {}) } }; } return j; } } catch {} return { new: colDefault(), mid: colDefault(), old: colDefault() }; })();
+  const saveCols = () => LS.set("callit.cols", JSON.stringify(S.cols));
+  const devCount = () => { const c = new Map(); for (const m of S.markets) { const k = m.creator.toLowerCase(); c.set(k, (c.get(k) || 0) + 1); } return c; };
+  function colList(key) {
+    const C = S.cols[key], f = C.f, q = C.q.trim().toLowerCase(), now = nowS(), a = BOARD.newMinutes, b = BOARD.midMinutes, dev = devCount();
+    const n = (v) => (v === "" || v == null || isNaN(Number(v)) ? null : Number(v));
+    const e = (v) => (v === "" ? null : parseAmount(v));
+    const ageMin = n(f.ageMin), ageMax = n(f.ageMax), devMin = n(f.devMin), devMax = n(f.devMax), trMin = n(f.trMin), pMin = n(f.pMin), pMax = n(f.pMax), volMin = e(f.volMin), stakeMin = e(f.stakeMin);
     return S.markets.filter((m) => {
-      if (u.cat !== "all" && m.category !== u.cat) return false;
-      const st = statusOf(m);
-      if (u.state === "open" && st !== "open") return false;
-      if (u.state === "resolved" && st !== "resolved") return false;
-      if (m.traders < minTr || m.volume < minVol || m.liquidity < minStake) return false;
-      return !q || m.question.toLowerCase().includes(q);
-    }).sort(by[u.sort] || byStake);
+      if (statusOf(m) !== "open") return false;
+      const age = (now - m.createdAt) / 60;
+      if (key === "new" && age >= a) return false;
+      if (key === "mid" && (age < a || age >= b)) return false;
+      if (key === "old" && age < b) return false;
+      if (S.ui.cat !== "all" && m.category !== S.ui.cat) return false;
+      if (ageMin != null && age < ageMin) return false;
+      if (ageMax != null && age > ageMax) return false;
+      const d = dev.get(m.creator.toLowerCase()) || 0;
+      if (devMin != null && d < devMin) return false;
+      if (devMax != null && d > devMax) return false;
+      if (trMin != null && m.traders < trMin) return false;
+      if (volMin && m.volume < volMin) return false;
+      if (stakeMin && m.liquidity < stakeMin) return false;
+      const p = pctNum(m.priceYes);
+      if (pMin != null && p < pMin) return false;
+      if (pMax != null && p > pMax) return false;
+      return !q || m.question.toLowerCase().includes(q) || (m.category || "").toLowerCase().includes(q);
+    }).sort(byStake);
   }
-  function boardRow(m) {
-    const st = statusOf(m), br = st === "open" ? boostRank(m) : 0, h = heatOf(m), pd = st === "open" ? paidUntilOf(m) : 0;
+  function boardRow(m, key) {
+    const h = heatOf(m), br = boostRank(m), d = devCount().get(m.creator.toLowerCase()) || 0;
+    const C = key ? S.cols[key] : null, qb = C ? parseAmount(C.presets[C.p]) : null;
+    const btn = (side) => qb && key
+      ? `<button class="${side === "yes" ? "y" : "n"}" data-act="qbuy" data-id="${m.id}" data-side="${side}" data-col="${key}" ${S.busy ? "disabled" : ""}>${I.bolt}${t(side)} <span class="num">${C.presets[C.p]}</span></button>`
+      : `<a class="${side === "yes" ? "y" : "n"}" href="#/market/${m.id}" data-act="pick" data-side="${side}">${t(side)}</a>`;
     return `
-      <article class="row${pd ? " paid" : br ? " boosted" : ""}">
+      <article class="row${br ? " boosted" : ""}">
         ${thumb(m, "row-img")}
         <div class="row-main">
-          <h3>${pd ? `<span class="paid-tag">${I.bolt}${t("paid")}</span> ` : ""}<a href="#/market/${m.id}">${esc(m.question)}</a></h3>
+          <h3><a href="#/market/${m.id}">${esc(m.question)}</a></h3>
           <div class="row-meta">
             <span class="age num">${ageShort(m.createdAt)}</span>
             <span class="rm stake" title="${t("stakedBy")}">${I.bolt}<span class="num">${fmtEth(m.liquidity, 3)}</span></span>
             <span class="rm" title="${t("volume")}">V <span class="num">${fmtEth(m.volume, 3)}</span></span>
             <span class="rm" title="${t("tradersN")}">${I.user}<span class="num">${m.traders}</span></span>
+            <span class="rm" title="${t("devShort")}">${t("devShort")} <span class="num">${d}</span></span>
             ${m.takeCount ? `<span class="rm" title="${t("takes")}">${I.quote}<span class="num">${m.takeCount}</span></span>` : ""}
             ${h > 0n ? `<span class="rm heat">${I.flame}<span class="num">${fmtEth(h, 2)}</span></span>` : ""}
-            ${st !== "open" ? statusTag(m) : ""}
           </div>
         </div>
         <div class="row-side">
           <b class="num">${pct(m.priceYes)}</b>
-          ${st === "open" ? `<div class="row-btns"><a class="y" href="#/market/${m.id}" data-act="pick" data-side="yes">${t("yes")}</a><a class="n" href="#/market/${m.id}" data-act="pick" data-side="no">${t("no")}</a></div>` : ""}
+          <div class="row-btns">${btn("yes")}${btn("no")}</div>
         </div>
       </article>`;
   }
@@ -955,43 +1037,59 @@
       <div class="row-main"><h3><a href="#/launch">${esc(d.q)}</a></h3><div class="row-meta"><span class="tag warn">${t("opensAtLaunch")}</span></div></div>
       <div class="row-side"><b class="num">50%</b></div></article>`;
   }
-  function gridHtml() {
-    const a = BOARD.newMinutes, b = BOARD.midMinutes, now = nowS();
-    const col = (title, sub, rows) => `<section class="col"><header><h2>${title}<span class="num">${rows.length}</span></h2><p>${sub}</p></header><div class="col-body">${rows.length ? rows.join("") : `<p class="col-empty">${t("colEmpty")}</p>`}</div></section>`;
-    if (!LIVE) {
-      return `<div class="board">${col(t("colNew"), t("colNewSub", { a: String(a) }), DEFAULTS.map(previewRow))}${col(t("colMid"), t("colMidSub", { a: String(a), b: String(b) }), [])}${col(t("colOld"), t("colOldSub", { b: String(b) }), [])}</div>`;
-    }
-    if (!S.loaded) return S.loadError ? `<div class="empty"><b>${t("rpcError")}</b></div>` : `<div class="board">${'<div class="skel" style="height:420px"></div>'.repeat(3)}</div>`;
-    const list = boardFilter();
-    const age = (m) => (now - m.createdAt) / 60;
-    return `<div class="board">
-      ${col(t("colNew"), t("colNewSub", { a: String(a) }), list.filter((m) => age(m) < a).map(boardRow))}
-      ${col(t("colMid"), t("colMidSub", { a: String(a), b: String(b) }), list.filter((m) => age(m) >= a && age(m) < b).map(boardRow))}
-      ${col(t("colOld"), t("colOldSub", { b: String(b) }), list.filter((m) => age(m) >= b).map(boardRow))}
+  function colBody(key) {
+    if (!LIVE) return key === "new" ? DEFAULTS.map(previewRow).join("") : `<p class="col-empty">${t("colEmpty")}</p>`;
+    if (!S.loaded) return S.loadError ? `<p class="col-empty">${t("rpcError")}</p>` : '<div class="skel" style="height:100%;border-radius:0"></div>';
+    const list = colList(key);
+    return list.length ? list.map((m) => boardRow(m, key)).join("") : `<p class="col-empty">${t("colEmpty")}</p>`;
+  }
+  function colFilters(key) {
+    const f = S.cols[key].f;
+    const fld = (k, label, ph) => `<label><span>${label}</span><input data-cf="${key}" data-k="${k}" inputmode="decimal" placeholder="${ph}" value="${esc(f[k])}"></label>`;
+    return `<div class="col-fp">
+      ${fld("ageMin", t("fAgeMin"), "0")}${fld("ageMax", t("fAgeMax"), "∞")}
+      ${fld("devMin", t("fDevMin"), "0")}${fld("devMax", t("fDevMax"), "∞")}
+      ${fld("trMin", t("fTrMin"), "0")}${fld("volMin", t("fVolMin"), "0")}
+      ${fld("stakeMin", t("fStakeMin"), "0")}<span></span>
+      ${fld("pMin", t("fPMin"), "0")}${fld("pMax", t("fPMax"), "100")}
+      <div class="col-fp-btns"><button class="btn sm" data-act="creset" data-col="${key}">${t("fReset")}</button><button class="btn primary sm" data-act="cfilters" data-col="${key}">${t("fApply")}</button></div>
     </div>`;
   }
+  const activeFilters = (key) => Object.values(S.cols[key].f).filter((v) => v !== "").length;
+  function colHtml(key, title, sub) {
+    const C = S.cols[key], nf = activeFilters(key), count = LIVE && S.loaded ? colList(key).length : key === "new" && !LIVE ? DEFAULTS.length : 0;
+    return `<section class="col" data-col="${key}">
+      <header>
+        <div class="col-t"><h2>${title}<span class="num" id="cc-${key}">${count}</span></h2><p>${sub}</p></div>
+        <div class="col-tools">
+          <label class="col-search">${I.search}<input id="cs-${key}" data-cs="${key}" placeholder="${t("colSearch")}" value="${esc(C.q)}" autocomplete="off"></label>
+          <label class="col-qb" title="${t("colQb")}">${I.bolt}<input id="cq-${key}" data-cq="${key}" inputmode="decimal" value="${esc(C.presets[C.p])}" autocomplete="off"><span class="eth">${I.eth}</span></label>
+          <div class="col-p">${[0, 1, 2].map((i) => `<button data-act="cpreset" data-col="${key}" data-i="${i}" aria-pressed="${C.p === i}">P${i + 1}</button>`).join("")}</div>
+          <button class="col-fbtn${C.open ? " on" : ""}" data-act="cfilters" data-col="${key}" title="${t("colFilters")}">${I.sliders}${nf ? `<i class="num">${nf}</i>` : ""}</button>
+        </div>
+      </header>
+      ${C.open ? colFilters(key) : ""}
+      <div class="col-body" id="cb-${key}">${colBody(key)}</div>
+    </section>`;
+  }
+  function gridHtml() {
+    const a = String(BOARD.newMinutes), b = String(BOARD.midMinutes);
+    return `<div class="board full">${colHtml("new", t("colNew"), t("colNewSub", { a }))}${colHtml("mid", t("colMid"), t("colMidSub", { a, b }))}${colHtml("old", t("colOld"), t("colOldSub", { b }))}</div>`;
+  }
+  function repaintCol(key) {
+    const body = $("#cb-" + key), cc = $("#cc-" + key);
+    if (body) body.innerHTML = colBody(key);
+    if (cc) cc.textContent = LIVE && S.loaded ? colList(key).length : 0;
+  }
   function pageMarkets() {
-    const u = S.ui, f = u.f;
+    const u = S.ui;
     const cats = [...new Set([...(CFG.categories || []), ...S.markets.map((m) => m.category).filter(Boolean)])];
     const chip = (v, label) => `<button class="chip" data-act="cat" data-cat="${esc(v)}" aria-pressed="${u.cat === v}">${esc(label)}</button>`;
-    const opt = (v, l, cur) => `<option value="${v}"${cur === v ? " selected" : ""}>${l}</option>`;
-    const num = (k, label, ph) => `<label class="fnum"><span>${label}</span><input data-in="f-${k}" inputmode="decimal" placeholder="${ph}" value="${esc(f[k])}"></label>`;
     return `
-      <div class="wrap wide">${banner()}${LIVE ? "" : `<div class="banner"><span>${t("previewNote")}</span><a href="#/launch">${t("launch")} →</a></div>`}
-        <div class="page-head"><div><h1 class="title">${t("boardTitle")}</h1><p class="sub">${t("boardSub")}</p></div><a class="btn primary" href="#/create">${t("createMarket")}</a></div>
-        <div class="filters">
-          ${chip("all", t("all"))}${cats.map((c) => chip(c, c)).join("")}
-          <input class="search" id="q" data-in="q" type="search" placeholder="${t("search")}" value="${esc(u.q)}" autocomplete="off">
-        </div>
-        <div class="filters f2">
-          ${num("traders", t("fltTraders"), "0")}${num("vol", t("fltVol") + " (ETH)", "0")}${num("stake", t("fltStake") + " (ETH)", "0")}
-          <select class="chip" data-in="state" aria-label="${t("status")}">${opt("open", t("fOpen"), u.state)}${opt("resolved", t("fResolved"), u.state)}${opt("all", t("fAll"), u.state)}</select>
-          <select class="chip" data-in="sort" aria-label="Sort">${opt("featured", t("sStake"), u.sort)}${opt("new", t("sNew"), u.sort)}${opt("volume", t("sVolume"), u.sort)}${opt("traders", t("sTraders"), u.sort)}${opt("hot", t("sHot"), u.sort)}${opt("ending", t("sEnding"), u.sort)}</select>
-          <button class="chip" data-act="freset">${t("fReset")}</button>
-        </div>
+      <div class="board-page">${banner()}
+        <div class="board-top"><h1>${t("boardTitle")}</h1><div class="board-cats">${chip("all", t("all"))}${cats.map((c) => chip(c, c)).join("")}</div><a class="btn primary sm" href="#/create">${t("createMarket")}</a></div>
         <div id="grid">${gridHtml()}</div>
-        ${LIVE && S.loaded ? `<div class="section">${ideasHtml(t("hotPre") + " · " + t("opensAtLaunch").toLowerCase())}</div>` : ""}
-      </div>${footer()}`;
+      </div>`;
   }
 
   function chartSvg(m, trades) {
@@ -1308,53 +1406,77 @@
       <div class="rw-earn"><span>${t("rwEarn")}</span><b><span id="rwEarn">${rwEarn()}</span> ETH</b></div>
       <p class="rw-note">${t("rwNote", { cfee })}</p></div>`;
   }
+  function earnChart() {
+    const sr = S.series;
+    if (!sr || sr.vals[sr.vals.length - 1] === 0n) return `<div class="ch-empty">${t("chartEmpty")}</div>`;
+    const W = 360, H = 170, L = 46, B = 22, max = sr.vals.reduce((a, v) => (v > a ? v : a), 1n);
+    const x = (i) => L + (i / 13) * (W - L - 6), y = (v) => 8 + (1 - Number((v * 1000n) / max) / 1000) * (H - B - 8);
+    const d = sr.vals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+    const lbl = (i) => new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date((sr.start + i * 86400) * 1000));
+    return `<svg class="ech" viewBox="0 0 ${W} ${H}"><text x="0" y="12">${fmtEth(max, 4)}</text><text x="0" y="${H - B}">0</text>
+      <path class="ech-a" d="${d}V${H - B}H${L}Z"/><path class="ech-l" d="${d}"/>${[0, 4, 9, 13].map((i) => `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${lbl(i)}</text>`).join("")}</svg>`;
+  }
+  function ring(cur, goal, label, reward) {
+    const p = Math.max(0, Math.min(1, goal ? cur / goal : 1)), r = 34, c = 2 * Math.PI * r;
+    return `<div class="quest"><svg width="92" height="92" viewBox="0 0 92 92"><circle cx="46" cy="46" r="${r}" class="q-bg"/><circle cx="46" cy="46" r="${r}" class="q-fg" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 46 46)"/><text x="46" y="50" text-anchor="middle">${reward}</text></svg><span>${label}</span></div>`;
+  }
   function pageRewards() {
-    const cfee = String(S.info.creatorFeeBps / 100);
-    const rec = S.rec || { marketsCreated: 0, creatorVolume: 0n, creatorEarned: 0n };
-    const H = S.hub, P = H.profile, tblXp = (H.table && H.table.xp) || [0, 100, 300, 700, 1500, 3000, 6000, 12000];
-    const names = LV(), refName = LS.get("callit.ref");
-    let profile, refCard;
-    if (!LIVE || !H.on) {
-      profile = `<p class="soft">${t("rwOff")}</p>${isOwner() || !LIVE ? `<a class="btn primary" href="#/launch">${t("launch")}</a>` : ""}`;
-      refCard = `<p class="soft">${t("rwOff")}</p>`;
+    const tab = S.rwTab, H = S.hub, P = H.profile;
+    const tabs = `<div class="rw-tabs">${[["rewards", t("rTabRewards")], ["board", t("rTabBoard")], ["ranks", t("rTabRanks")]].map(([k, l]) => `<button data-act="rwtab" data-v="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>`;
+    const claimAll = LIVE && S.account ? `<button class="btn claim-all" data-act="wcreator" ${S.creatorFees === 0n || S.busy ? "disabled" : ""}>${I.eth} ${t("claimAll")}</button>` : "";
+    let body = "";
+    if (tab === "ranks") {
+      const tb = xpTable();
+      body = `<p class="sub" style="margin:0 0 18px">${t("ranksSub")}</p><div class="rk-grid">${RANKS.map((r, i) => `<div class="card rk-card${P && P.level - 1 === i ? " cur" : ""}" style="--rk:${r.c}">${rankIcon(i, 54)}<b>${r.n}</b><span class="num">${t("fromXp", { xp: tb[i].toLocaleString("en-US") })}</span><em class="num">${r.x}X</em></div>`).join("")}</div>`;
+    } else if (tab === "board") {
+      const rows = (S.lb || []).map((x, i) => `<tr${same(x.addr, S.account) ? ' class="cur"' : ""}><td class="num dim">${i + 1}</td><td><span class="lb-who">${avatar(x.addr, 24)}${addrLink(x.addr)}</span></td><td>${rankTag(x.rank)}</td><td class="r num">${RANKS[x.rank].x}X</td><td class="r num">${x.refs}</td><td class="r num"><b>${x.pts.toLocaleString("en-US")}</b></td></tr>`).join("");
+      body = `<p class="sub" style="margin:0 0 18px">${t("lbSub")}</p>${!H.on ? `<p class="soft">${t("rwOff")}</p>` : S.lb == null ? '<div class="skel"></div>' : rows ? `<div class="card scroll-x"><table class="tb lb"><thead><tr><th>#</th><th>${t("account")}</th><th>${t("refRank")}</th><th class="r">${t("multiplier")}</th><th class="r">${t("rwRefStats")}</th><th class="r">${t("pointsLbl")}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}`;
+    } else if (!LIVE || !H.on) {
+      body = `<div class="empty"><b>${t("rwTitle")}</b>${t("rwOff")}</div>`;
     } else if (!S.account) {
-      profile = `<p class="soft">${t("rwConnect")}</p><button class="btn primary" data-act="connect">${t("connectWallet")}</button>`;
-      refCard = `<p class="soft">${t("rwConnect")}</p>`;
+      body = `<div class="empty"><b>${t("rwTitle")}</b>${t("connectToSee")}<br><button class="btn primary" data-act="connect">${t("connectWallet")}</button></div>`;
     } else {
-      const lv = P ? P.level : 1, xp = P ? P.xp : 0, next = tblXp[lv] ?? null, base = tblXp[lv - 1];
-      const prog = next == null ? 100 : Math.min(100, ((xp - base) / (next - base)) * 100);
-      profile = `
-        <div class="lv-head"><div class="lv-badge"><span class="num">${lv}</span></div><div><b>${esc(names[lv - 1] || "")}</b><span class="num">${t("rwXp", { xp: xp.toLocaleString("en-US") })}</span></div></div>
-        <div class="lv-bar"><i style="width:${prog.toFixed(1)}%"></i></div>
-        <p class="hint">${next == null ? t("rwMax") : t("rwNext", { left: (next - xp).toLocaleString("en-US"), n: String(lv + 1) })}</p>
-        <form class="rw-name" id="nameForm" style="margin-top:18px"><label for="rwname">${t("rwUser")}</label><div><span class="at">@</span><input id="rwname" data-in="rwname" maxlength="16" autocomplete="off" placeholder="${t("rwUserPh")}" value="${esc(S.rw.name)}"><button class="btn primary sm" type="submit" ${S.busy ? "disabled" : ""}>${S.busy === "name" ? '<span class="spin"></span>' : ""}${t("rwSave")}</button></div>${S.rw.err ? `<p class="err" style="text-align:left">${esc(S.rw.err)}</p>` : ""}</form>
-        ${refName && P && P.referrer === ethers.ZeroAddress ? `<p class="hint">${t("rwInvited", { n: esc(refName) })}</p>` : ""}`;
+      const xp = P ? P.xp : 0, rk = rankOfXp(xp), R = RANKS[rk], tb = xpTable(), next = rk + 1 < RANKS.length ? rk + 1 : null;
+      const prog = next == null ? 100 : Math.min(100, ((xp - tb[rk]) / (tb[next] - tb[rk])) * 100);
+      const rec = S.rec || { marketsCreated: 0, creatorVolume: 0n, creatorEarned: 0n };
       const link = P && P.name ? location.origin + location.pathname + "?ref=" + P.name : "";
-      refCard = `
-        ${link ? `<div class="ref-link"><span class="num">${esc(link)}</span><button class="btn primary sm" data-act="copylink" data-v="${esc(link)}">${I.copy} ${t("rwCopyLink")}</button></div>` : `<p class="soft">${t("rwRefNeed")}</p>`}
-        <dl class="ryours" style="margin-top:18px"><div class="big"><dt>${t("rwRefStats")}</dt><dd class="num">${P ? P.referrals : 0}</dd></div><div><dt>XP</dt><dd class="num">+${(P ? P.referrals : 0) * 150}</dd></div></dl>
-        <p class="hint">${t("rwRefHow2")}</p>`;
+      const pts = pointsOf(xp);
+      const qs = [];
+      const step = (v, s) => (Math.floor(v / s) + 1) * s;
+      qs.push(ring(rec.marketsCreated, step(rec.marketsCreated, 3), t("q1", { n: String(step(rec.marketsCreated, 3) - rec.marketsCreated) }), "+" + (step(rec.marketsCreated, 3) - rec.marketsCreated) * 100));
+      const tr = (S.lb || []).find((x) => same(x.addr, S.account)), trades = (S.leaders || []).find((x) => same(x.addr, S.account));
+      const nTr = trades ? trades.trades : 0;
+      qs.push(ring(nTr, step(nTr, 10), t("q2", { n: String(step(nTr, 10) - nTr) }), "+" + (step(nTr, 10) - nTr) * 10));
+      const refs = P ? P.referrals : 0;
+      qs.push(ring(refs, step(refs, 5), t("q3", { n: String(step(refs, 5) - refs) }), "+" + (step(refs, 5) - refs) * 150));
+      const refRows = S.refs && S.refs.rows.length ? S.refs.rows.map((x) => { const r = rankOfXp(x.xp); return `<tr><td><span class="lb-who">${avatar(x.addr, 22)}${addrLink(x.addr)}</span></td><td class="dim">${x.time ? fmtDate(x.time) : "—"}</td><td>${rankTag(r)}</td><td class="r num">${pointsOf(x.xp).toLocaleString("en-US")}</td></tr>`; }).join("") : "";
+      body = `
+        <div class="rx-head">
+          <div class="rx-ava">${avatar(S.account, 84)}<span class="rx-rk">${rankIcon(rk, 30)}</span></div>
+          <b class="rx-name">${P && P.name ? esc("@" + P.name) : short(S.account)}</b>
+          <h2 class="rx-mult">${t("rxRewards", { x: String(R.x) })}</h2>
+          <p class="rx-sub">${rankTag(rk, 13)}<span class="dot">·</span>${I.user}<span class="num">${refs}</span> ${t("rwRefStats").toLowerCase()}</p>
+        </div>
+        <div class="rx-row">
+          <div class="rx-stats"><span>${I.pts}<b class="num">${pts.toLocaleString("en-US")}</b> ${t("pointsLbl")}</span><span>${I.eth}<b class="num">${fmtEth(rec.creatorEarned, 5)}</b> ETH ${t("earnedLbl")}</span><span class="dim num">${xp.toLocaleString("en-US")} XP</span></div>
+          <div class="rx-btns"><button class="btn sm" data-act="editref">${t("editRef")}</button>${link ? `<button class="btn primary sm" data-act="shareref" data-v="${esc(link)}">${I.copy} ${t("shareRef")}</button>` : ""}</div>
+        </div>
+        ${S.rw.edit || !(P && P.name) ? `<form class="rw-name rx-edit" id="nameForm"><label for="rwname">${t("rwUser")}</label><div><span class="at">@</span><input id="rwname" data-in="rwname" maxlength="16" autocomplete="off" placeholder="${t("rwUserPh")}" value="${esc(S.rw.name)}"><button class="btn primary sm" type="submit" ${S.busy ? "disabled" : ""}>${S.busy === "name" ? '<span class="spin"></span>' : ""}${t("rwSave")}</button></div>${S.rw.err ? `<p class="err" style="text-align:left">${esc(S.rw.err)}</p>` : `<p class="hint">${link ? esc(link) : t("rwRefNeed")}</p>`}</form>` : ""}
+        <div class="rx-prog"><div class="rx-pl"><span>${next == null ? t("topRank") : `${I.up} ${t("nextRank", { r: RANKS[next].n, x: String(RANKS[next].x) })}`}</span><span class="dim">${next == null ? "" : t("almost", { xp: (tb[next] - xp).toLocaleString("en-US"), r: RANKS[next].n })}</span></div><div class="lv-bar"><i style="width:${prog.toFixed(1)}%;background:${R.c}"></i></div></div>
+        <h2 class="h" style="margin-top:28px">${t("claimTitle")}</h2>
+        <div class="rx-cards">
+          <div class="card rx-card"><header>${I.chart} ${t("chartTitle")}</header>${earnChart()}</div>
+          <div class="card rx-card rx-claim"><header>${I.eth} ${t("claimTitle")}</header>
+            <div class="rx-pills"><span class="rx-pill">${I.eth}<b class="num">+${fmtEth(S.creatorFees, 5)}</b></span><span class="rx-pill">${I.pts}<b class="num">${pts.toLocaleString("en-US")}</b></span></div>
+            <p class="hint" style="text-align:center">${t("claimNote")}</p>
+            <button class="btn primary block" data-act="wcreator" ${S.creatorFees === 0n || S.busy ? "disabled" : ""}>${t("claimBtn")}</button></div>
+          <div class="card rx-card"><header>${I.spark} ${t("questsTitle")}</header><div class="quests">${qs.join("")}</div></div>
+        </div>
+        <h2 class="h" style="margin-top:28px">${t("activity2")}</h2>
+        <div class="card rx-refs"><header><b>${t("refsTitle")}</b><span class="num">${I.user} ${refs}</span></header>
+          ${refRows ? `<div class="scroll-x"><table class="tb"><thead><tr><th>${t("refWallet")}</th><th>${t("refJoined")}</th><th>${t("refRank")}</th><th class="r">${t("refPoints")}</th></tr></thead><tbody>${refRows}</tbody></table></div>` : `<p class="col-empty">${S.refs && !S.refs.ok && refs ? t("refLogsOff") : t("refNone")}</p>`}</div>`;
     }
-    const creator = !LIVE ? "" : !S.account ? `<p class="soft">${t("rConnectP")}</p>`
-      : `<dl class="ryours"><div class="big"><dt>${t("rAvail")}</dt><dd class="num">${fmtEth(S.creatorFees, 5)} ETH</dd></div>
-          <div><dt>${t("rLife")}</dt><dd class="num">${fmtEth(rec.creatorEarned, 5)} ETH</dd></div><div><dt>${t("rMkts")}</dt><dd class="num">${rec.marketsCreated}</dd></div><div><dt>${t("rVolOn")}</dt><dd class="num">${fmtEth(rec.creatorVolume, 3)} ETH</dd></div></dl>
-         <div class="l-row"><button class="btn primary" data-act="wcreator" ${S.creatorFees === 0n || S.busy ? "disabled" : ""}>${t("withdraw")}</button><a class="btn" href="#/create">${t("createMarket")}</a></div>`;
-    const curLv = P ? P.level : 0;
-    const levels = names.map((n, i) => `<tr class="${curLv === i + 1 ? "cur" : ""}"><td><span class="lv-mini num">${i + 1}</span> ${esc(n)}</td><td class="r num">${tblXp[i].toLocaleString("en-US")} XP</td></tr>`).join("");
-    const earn = [1, 2, 3, 4, 6].map((n) => `<li><span>${t("xp" + n)}</span><b class="num">${t("xp" + n + "v")}</b></li>`).join("");
-    return `
-      <div class="wrap">${banner()}
-        <div class="page-head"><div><h1 class="title">${t("rwTitle")}</h1><p class="sub">${t("rwSub")}</p></div></div>
-        <div class="rw-grid">
-          <div class="card pad rw-profile"><h2 class="h">${t("rwUser")}</h2>${profile}</div>
-          <div class="card pad rw-ref"><h2 class="h">${t("rwRef")}</h2>${refCard}</div>
-          <div class="card pad"><h2 class="h">${t("rwCreator")} · ${cfee}%</h2>${creator}</div>
-        </div>
-        <div class="two-col section" style="margin-top:40px">
-          <div><h2 class="h">${t("rwLevels")}</h2><div class="scroll-x"><table class="tb lv-table"><thead><tr><th>Level</th><th class="r">${t("rwFrom")}</th></tr></thead><tbody>${levels}</tbody></table></div></div>
-          <div><h2 class="h">${t("rwEarnXp")}</h2><ul class="xp-list">${earn}</ul></div>
-        </div>
-      </div>${footer()}`;
+    return `<div class="wrap rx">${banner()}<div class="rx-top">${tabs}${claimAll}</div>${body}</div>${footer()}`;
   }
 
   function pageDocs() {
@@ -1632,6 +1754,7 @@
     const ae = document.activeElement;
     const keep = ae && ae.id && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA") ? { id: ae.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
     const open = [...document.querySelectorAll("details.faq[open] summary")].map((x) => x.textContent);
+    const colScroll = {}; document.querySelectorAll(".col-body").forEach((b) => (colScroll[b.id] = b.scrollTop));
     renderBar(r);
     const pages = { docs: pageDocs, rewards: pageRewards, home: pageHome, markets: pageMarkets, create: pageCreate, portfolio: pagePortfolio, leaders: pageLeaders, deploy: pageDeploy };
     $("#app").innerHTML = r.name === "market" ? pageMarket(r.id) : pages[r.name]();
@@ -1639,6 +1762,8 @@
       const el = document.getElementById(keep.id);
       if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(keep.s, keep.e); } catch {} }
     }
+    for (const [id, top] of Object.entries(colScroll)) { const b = document.getElementById(id); if (b) b.scrollTop = top; }
+    document.documentElement.classList.toggle("board-mode", r.name === "markets");
     if (open.length) document.querySelectorAll("details.faq").forEach((d) => { if (open.includes(d.querySelector("summary").textContent)) d.open = true; });
     Motion.afterRender(r.name);
     paintStatus();
@@ -1666,6 +1791,9 @@
     connect, disconnect,
     theme() { const d = document.documentElement.classList.toggle("dark"); LS.set("grillzv.theme", d ? "dark" : "light"); },
     cat(el) { S.ui.cat = el.dataset.cat; if (route().name === "markets") render(); },
+    rwtab(el) { S.rwTab = el.dataset.v; render(); },
+    async shareref(el) { try { await navigator.clipboard.writeText(el.dataset.v); } catch {} toast(t("copied") + " · " + el.dataset.v); },
+    editref() { S.rw.edit = !S.rw.edit; render(); setTimeout(() => { const i = $("#rwname"); if (i) i.focus(); }, 30); },
     pick(el) { S.ui.side = el.dataset.side; S.ui.tab = "buy"; },
     tab(el) { S.ui.tab = el.dataset.v; S.ui.amount = ""; S.ui.err = ""; render(); },
     side(el) { S.ui.side = el.dataset.side; S.ui.err = ""; render(); },
@@ -1745,10 +1873,22 @@
       d.busy = false; render();
     },
     tour() { Tour.start(); },
+    cfilters(el) { const k = el.dataset.col; S.cols[k].open = !S.cols[k].open; saveCols(); $("#grid").innerHTML = gridHtml(); },
+    creset(el) { const k = el.dataset.col; S.cols[k].f = { ...EMPTY_F }; saveCols(); $("#grid").innerHTML = gridHtml(); },
+    cpreset(el) { const k = el.dataset.col; S.cols[k].p = Number(el.dataset.i); saveCols(); $("#grid").innerHTML = gridHtml(); },
+    async qbuy(el) {
+      if (!S.account) { toast(t("qbNeedWallet"), "", true); return connect(); }
+      const m = marketById(Number(el.dataset.id)), C = S.cols[el.dataset.col], amt = parseAmount(C.presets[C.p]), isYes = el.dataset.side === "yes";
+      if (!m || !amt) return;
+      const q = quoteBuy(m, isYes, amt);
+      await act("trade", () => api.send("buy", [m.id, isYes, (q.shares * (10000n - SLIPPAGE_BPS)) / 10000n, ""], amt), t("qbDone", { side: t(isYes ? "yes" : "no"), amt: C.presets[C.p] }));
+    },
     freset() { S.ui.f = { traders: "", vol: "", stake: "" }; S.ui.q = ""; S.ui.cat = "all"; S.ui.state = "open"; S.ui.sort = "featured"; render(); },
-    async copyca() {
+    async copyca(el) {
       if (!CA) return;
-      try { await navigator.clipboard.writeText(CA); toast(t("caCopied")); } catch { toast(CA); }
+      try { await navigator.clipboard.writeText(CA); } catch {}
+      toast(t("caCopied"));
+      document.querySelectorAll("[data-act=copyca]").forEach((b) => { b.classList.add("done"); setTimeout(() => b.classList.remove("done"), 1400); });
     },
     async copyaddr(el) {
       try { await navigator.clipboard.writeText(S.dep.address); el.textContent = t("copied"); } catch { toast(S.dep.address); }
@@ -1789,6 +1929,9 @@
     else if ((el.dataset.in || "").startsWith("f-")) { S.ui.f[el.dataset.in.slice(2)] = el.value; $("#grid").innerHTML = gridHtml(); }
     else if (el.dataset.in === "rw") { S.ui.rw = Number(el.value); $("#rwVol").textContent = el.value; $("#rwEarn").textContent = rwEarn(); }
     else if (el.dataset.in === "q" && !LIVE) { S.ui.q = el.value; $("#grid").innerHTML = gridHtml(); }
+    else if (el.dataset.cs) { S.cols[el.dataset.cs].q = el.value; repaintCol(el.dataset.cs); }
+    else if (el.dataset.cq) { const C = S.cols[el.dataset.cq]; C.presets[C.p] = el.value.replace(",", "."); saveCols(); repaintCol(el.dataset.cq); }
+    else if (el.dataset.cf) { S.cols[el.dataset.cf].f[el.dataset.k] = el.value.trim().replace(",", "."); saveCols(); repaintCol(el.dataset.cf); const b = document.querySelector(`[data-col="${el.dataset.cf}"] .col-fbtn`); if (b) { const n = activeFilters(el.dataset.cf); b.innerHTML = I.sliders + (n ? `<i class="num">${n}</i>` : ""); } }
     else if (el.dataset.in === "manual") S.dep.manual = el.value;
     else if (el.dataset.in === "rwname") { S.rw.name = el.value.toLowerCase(); S.rw.err = ""; }
 
