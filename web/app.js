@@ -1,4 +1,4 @@
-/* Enrorax — prediction markets on Robinhood Chain. No build step: plain JS + ethers v6.
+/* Quorum — prediction markets on Robinhood Chain. No build step: plain JS + ethers v6.
    Everything shown on the site is read from the contract; there is no backend and no sample data. */
 (() => {
   "use strict";
@@ -45,7 +45,7 @@
     lede: "Open a Yes / No market on anything, back your take with ETH, and earn {cfee}% of every trade on the markets you create. <b>Built on Robinhood Chain.</b>",
     explore: "Explore markets", createMarket: "Open a market",
     fVolume: "Volume", fMarkets: "Markets", fTraders: "Traders", fLiquidity: "At stake",
-    notLive: "Not deployed", notLiveTitle: "Enrorax isn't live on {net} yet", notLiveSub: "No contract address is configured, so there is nothing to show. Deploy the contract to open the first market.", deployCta: "Deploy the contract",
+    notLive: "Not deployed", notLiveTitle: "Quorum isn't live on {net} yet", notLiveSub: "No contract address is configured, so there is nothing to show. Deploy the contract to open the first market.", deployCta: "Deploy the contract",
     localBanner: "<b>Contract saved in this browser only.</b> Paste its address in <code>config.js</code> so every visitor sees it.",
     marketsTitle: "On the grill", marketsSub: "The price of a Yes share is the probability the market gives. A winning share pays 1 ETH.",
     all: "All", search: "Search markets…", sHot: "Hottest", sVolume: "Volume", sNew: "Newest", sEnding: "Ending soon", sLiquidity: "Liquidity",
@@ -54,7 +54,7 @@
     vol: "vol", h24: "in 24h", ends: "Ends", ended: "Ended", closedWait: "Awaiting result", resolved: "Resolved", cancelled: "Cancelled",
     noMarkets: "Nothing on the grill yet", noMarketsSub: "Be the first to ask a question.", noMatch: "No market matches this filter.",
     back: "All markets", by: "by", liquidity: "Liquidity", volume: "Volume", trades: "Trades", tradersN: "Traders", closes: "Closes", fee: "Fee",
-    rules: "Resolution rules", noRules: "The creator gave no rules. The result is declared by the Enrorax admin.",
+    rules: "Resolution rules", noRules: "The creator gave no rules. The result is declared by the Quorum admin.",
     takes: "Takes", takesSub: "Opinions with ETH behind them, posted on-chain with a purchase.", noTakes: "No takes yet. Buy a side and say why.",
     staked: "staked", takePh: "Add your take — public, on-chain (optional)", takeLong: "Take is too long (140 bytes max)",
     activity: "Activity", noActivity: "No trades yet.", trader: "Trader", action: "Action", shares: "Shares", amount: "Amount", price: "Yes price", when: "When",
@@ -78,7 +78,7 @@
     adminPanel: "Admin", protoFees: "Protocol fees", toResolve: "To resolve", nothingToResolve: "No market waiting.", view: "View",
     leadTitle: "Leaderboard", leadSub: "Ranked from on-chain activity. Nothing here is curated.", topTraders: "Top traders", topCreators: "Top creators",
     account: "Account", marketsN: "Markets", earned: "Fees earned", volOnMarkets: "Volume on their markets", noLeaders: "No activity yet.", you: "you",
-    deployTitle: "Deploy Enrorax", deploySub: "Three steps to put the contract on {net}.",
+    deployTitle: "Deploy Quorum", deploySub: "Three steps to put the contract on {net}.",
     d1: "Connect your wallet", d1p: "This wallet becomes the admin: it declares results and collects protocol fees.",
     d2: "Get test ETH", d2p: "You need a little ETH on {net} to pay gas.", faucet: "Open the faucet", d2main: "You need ETH on {net} to pay gas.",
     d3: "Deploy the contract", d3p: "One transaction. The address is saved in this browser.", deployBtn: "Deploy to {net}", deploying: "Deploying…",
@@ -103,7 +103,7 @@
     verifyTitle: "Verify it yourself", verifySub: "Every number on this page is read live from this contract.", network: "Network", chainId: "Chain ID", tradeFee: "Trade fee", feeSplit: "{c}% creator + {p}% protocol", minLiq: "Minimum liquidity", admin: "Admin", totalTrades: "Trades", notDeployed: "Not deployed yet",
     faqTitle: "Questions",
     faq1: "What does a price mean?", faq1a: "A Yes share at 0.62 ETH means the market gives the outcome about a 62% chance. If you are right, the share pays 1 ETH; if not, 0.",
-    faq2: "Who decides the result?", faq2a: "The Enrorax admin wallet declares Yes, No or Cancelled, following the rules written on the market. That is a trust assumption: read the rules before you trade.",
+    faq2: "Who decides the result?", faq2a: "The Quorum admin wallet declares Yes, No or Cancelled, following the rules written on the market. That is a trust assumption: read the rules before you trade.",
     faq3: "What are the fees?", faq3a: "A percentage of each trade, split between the market's creator and the protocol. The exact figures for this contract are shown above and on every market.",
     faq4: "Can I leave before the market closes?", faq4a: "Yes. You can sell your shares back to the market maker at the current price at any time before trading closes.",
     live: "live", ticker: "Latest trades",
@@ -141,12 +141,12 @@
     localBanner: "<b>Only you can see these markets for now.</b> Add the contract address to <code>config.js</code> to make them public.",
     notLiveTitle: "Not launched yet", notLiveSub: "This needs the contract to be live on {net}.", deployCta: "Launch",
     // launch page
-    lTitle: "Launch Enrorax", lSub: "One transaction puts the contract on {net} and opens the {n} first markets.",
+    lTitle: "Launch Quorum", lSub: "One transaction puts the contract on {net} and opens the {n} first markets.",
     lNoWallet: "You need a wallet in this browser", lNoWalletP: "A wallet is what signs the launch transaction and pays the network fee. MetaMask is free and takes a minute to set up.", lGetWallet: "Get MetaMask", lRetry: "I installed it",
     lConnect: "Connect wallet", lConnectP: "The wallet you connect becomes the admin. It settles markets and receives the protocol fee.",
     lNoEth: "This wallet has no ETH on {net}", lNoEthP: "You need a little ETH for the liquidity and the network fee. The faucet gives test ETH for free.", lCheck: "Check balance again",
     lLiq: "Liquidity per market (ETH)", lGo: "Launch · {total} ETH + gas", lGoing: "Waiting for the transaction…",
-    lDone: "Enrorax is live", lDoneP: "The contract is deployed and the {n} first markets are open. Right now only this browser knows the address. To make it public, put it in web/config.js (contracts → {id}).",
+    lDone: "Quorum is live", lDoneP: "The contract is deployed and the {n} first markets are open. Right now only this browser knows the address. To make it public, put it in web/config.js (contracts → {id}).",
     copy: "Copy address", copied: "Copied", lWhy: "Why do I need a wallet?",
     lWhy1: "The markets are not stored on a server. They live in a contract on Robinhood Chain, and putting a contract there is a transaction someone has to sign and pay for.",
     lWhy2: "That is only needed once, by you. After that anyone can browse the site with no wallet at all. Visitors only connect one when they buy, sell or open a market, because that moves their own ETH.",
@@ -162,8 +162,8 @@
     rTip1: "One clear question with a Yes or No answer nobody can argue about.", rTip2: "A public source that decides the result, written in the rules.", rTip3: "A closing date that is not too far away. People like markets that end.", rTip4: "Enough liquidity that a normal trade does not move the price by 20 points.", rTip5: "Share the link. A market nobody sees does not trade.",
     rTop: "Top creators", rCalc: "Calculator",
     // docs
-    dTitle: "Docs", dSub: "Everything about how Enrorax works, in plain words.",
-    dc1: "What is Enrorax", dc2: "Prices", dc3: "Buying and selling", dc4: "Opening a market", dc5: "Fees", dc6: "Settlement", dc7: "Notes on trades", dc8: "The contract", dc9: "Risks",
+    dTitle: "Docs", dSub: "Everything about how Quorum works, in plain words.",
+    dc1: "What is Quorum", dc2: "Prices", dc3: "Buying and selling", dc4: "Opening a market", dc5: "Fees", dc6: "Settlement", dc7: "Notes on trades", dc8: "The contract", dc9: "Risks",
   });
   Object.assign(T, {
     heroTagOff: "Coming to Robinhood Chain",
@@ -187,7 +187,7 @@
   Object.assign(T, {
     navBoard: "Board", navAsk: "Ask", navEarn: "Earn", navTop: "Top", navDocs: "Docs", navMe: "Portfolio", navWallets: "Wallets",
     heroTagLive: "Live on Robinhood Chain", heroL1: "Ask anything.", heroL2a: "Stake it", heroL2b: "to the top.", heroL3: "Earn on every trade.",
-    heroSub: "Enrorax turns Yes / No questions into markets on Robinhood Chain. Put ETH behind yours to rank it higher, and keep <b>{cfee}% of everything traded on it</b>.",
+    heroSub: "Quorum turns Yes / No questions into markets on Robinhood Chain. Put ETH behind yours to rank it higher, and keep <b>{cfee}% of everything traded on it</b>.",
     chipFee: "+{cfee}% to the asker", caLabel: "Contract address", caCopyBtn: "Copy",
     boardTitle: "The board", boardSub: "Every question, live from the chain. The biggest stakes sit on top.",
     colNew: "New", colNewSub: "opened under {a} min ago", colMid: "Warming up", colMidSub: "{a} to {b} min old", colOld: "Established", colOldSub: "over {b} min old",
@@ -201,23 +201,23 @@
     navRewards: "Rewards",
     heroL1: "Ask anything.", heroL2a: "Stake it", heroL2b: "to the top.", heroL3: "Earn on every trade.",
     boardNow: "On the board now", boardNowSub: "Live from the contract, biggest stakes first.", openBoard: "Open the board →",
-    paid: "PAID", paidTitle: "Enrorax Paid", paidPitch: "Pin this question at the very top of the board and the home page for {h} hours.",
+    paid: "PAID", paidTitle: "Quorum Paid", paidPitch: "Pin this question at the very top of the board and the home page for {h} hours.",
     paidCost: "Costs {eth} ETH", paidUsdNow: "≈ ${usd} today", paidDiscount: "{pct}% level discount applied", paidBtn: "Pay ${usd} · pin it first", paidExtend: "Extend by {h}h", paidLive: "Pinned first until {t}",
-    paidOpt: "Enrorax Paid — pin it first for {h}h", paidOptSub: "${usd} plan · {eth} ETH, paid in a second transaction right after the market opens.",
-    paidSoon: "Enrorax Paid opens soon.", okPaid: "Pinned to the top", paidNote: "The site shows Paid markets first. The fee goes to Enrorax, a share to whoever referred you.",
+    paidOpt: "Quorum Paid — pin it first for {h}h", paidOptSub: "${usd} plan · {eth} ETH, paid in a second transaction right after the market opens.",
+    paidSoon: "Quorum Paid opens soon.", okPaid: "Pinned to the top", paidNote: "The site shows Paid markets first. The fee goes to Quorum, a share to whoever referred you.",
     rwTitle: "Rewards", rwSub: "Pick a username, share your link and level up. Every market you open, every trade and every person you bring in earns XP.",
     rwUser: "Your username", rwUserPh: "3–16 letters, numbers or _", rwSave: "Save username", rwSaved: "Username saved", rwNameTaken: "That username is taken.", rwNameBad: "3–16 characters: a–z, 0–9 and _ only.",
     rwLevel: "Level {n}", rwXp: "{xp} XP", rwNext: "{left} XP to level {n}", rwMax: "Max level",
-    rwPerkDisc: "Enrorax Paid discount", rwPerkRef: "Referral cut",
+    rwPerkDisc: "Quorum Paid discount", rwPerkRef: "Referral cut",
     rwRef: "Your referral link", rwRefNeed: "Save a username to get your link.", rwCopyLink: "Copy link", rwRefStats: "Referrals", rwRefEarned: "Earned from referrals", rwRefAvail: "Ready to withdraw",
-    rwRefHow: "When someone you invited buys Enrorax Paid, you get your level's cut of what they pay, straight from the contract.",
+    rwRefHow: "When someone you invited buys Quorum Paid, you get your level's cut of what they pay, straight from the contract.",
     rwInvited: "Invited by @{n}", rwFrom: "From", rwRefHow2: "Everyone who joins with your link and saves a username counts as your referral and gives you 150 XP.", rwCreator: "Creator fees", rwLevels: "Levels", rwEarnXp: "How to earn XP",
-    xp1: "Open a market", xp1v: "+100 XP", xp2: "Make a trade", xp2v: "+10 XP", xp3: "Every 0.01 ETH you trade", xp3v: "+1 XP", xp4: "Every 0.01 ETH traded on your markets", xp4v: "+2 XP", xp5: "Buy Enrorax Paid", xp5v: "+300 XP", xp6: "Someone joins with your link", xp6v: "+150 XP",
+    xp1: "Open a market", xp1v: "+100 XP", xp2: "Make a trade", xp2v: "+10 XP", xp3: "Every 0.01 ETH you trade", xp3v: "+1 XP", xp4: "Every 0.01 ETH traded on your markets", xp4v: "+2 XP", xp5: "Buy Quorum Paid", xp5v: "+300 XP", xp6: "Someone joins with your link", xp6v: "+150 XP",
     lvNames: "Rookie,Caller,Sharp,Analyst,Oracle,Prophet,Legend,Outlaw",
     rwOff: "Usernames, referrals and XP open as soon as the rewards contract is live.", rwConnect: "Connect your wallet to pick a username and get your link.",
     hubTitle: "Rewards contract", hubSub: "Adds usernames, referral links and XP levels. It only reads your markets contract and holds no funds.",
-    hubPrice: "Enrorax Paid price (ETH)", hubPriceHint: "{usd} USD at today's ETH price", hubGo: "Deploy · network fee only", hubDone: "Rewards contract deployed", hubDoneP: "Send this address so it goes in web/config.js (hub → {id}). Until then only this browser uses it.",
-    hubLive: "Rewards contract is live.", paidRev: "Enrorax Paid revenue", reprice: "Set price to ${usd}",
+    hubPrice: "Quorum Paid price (ETH)", hubPriceHint: "{usd} USD at today's ETH price", hubGo: "Deploy · network fee only", hubDone: "Rewards contract deployed", hubDoneP: "Send this address so it goes in web/config.js (hub → {id}). Until then only this browser uses it.",
+    hubLive: "Rewards contract is live.", paidRev: "Quorum Paid revenue", reprice: "Set price to ${usd}",
     sbTraders: "traders", sbGas: "gwei", sbLive: "LIVE", sbDown: "OFFLINE", sbPre: "PRE-LAUNCH", sbTour: "Tutorial", sbTheme: "Theme", sbBlock: "Block {n}",
     caSoonShort: "soon", caCopied: "CA copied", caTitleSoon: "Contract address will be posted here at launch",
     tourStep: "Step {i} of {n}", tourClose: "Close", tourBack: "Back", tourNext: "Next", tourDone: "Done",
@@ -226,7 +226,7 @@
     tour3t: "Three columns by age", tour3b: "New questions on the left, the ones warming up in the middle, established markets on the right. Every row shows age, stake, volume and traders.",
     tour4t: "Filter like a terminal", tour4b: "Set a minimum number of traders, volume or stake, pick a category, or sort by what matters to you.",
     tour5t: "Your stake is your rank", tour5b: "Put any amount from the minimum up. The more ETH behind your question, the higher it sits. You get it back from the pool at settlement.",
-    tour6t: "Enrorax Paid", tour6b: "For ${usd}, pin your question above everything else for 24 hours. Tick it here and it is paid right after the market opens.",
+    tour6t: "Quorum Paid", tour6b: "For ${usd}, pin your question above everything else for 24 hours. Tick it here and it is paid right after the market opens.",
     tour7t: "Your username and XP", tour7b: "Pick a username, then every market, trade and referral earns XP and moves you up the levels.",
     tour8t: "Your referral link", tour8b: "Share it. Everyone who joins with it and saves a username counts as your referral.",
     tour9t: "Status bar", tour9b: "Live traders, gas and network status. Replay this tutorial from here any time.",
@@ -412,14 +412,14 @@
         if (mem) return;
         const v = load();
         if (!v.salt) {
-          const f = await Modal.form({ title: "Set a wallet password", text: "Your Enrorax wallets are encrypted in this browser with this password. Nobody can recover it for you: if you lose it, you lose the wallets (back up each private key).", fields: [{ k: "p", label: "Password", type: "password" }, { k: "p2", label: "Repeat password", type: "password" }], ok: "Save password",
+          const f = await Modal.form({ title: "Set a wallet password", text: "Your Quorum wallets are encrypted in this browser with this password. Nobody can recover it for you: if you lose it, you lose the wallets (back up each private key).", fields: [{ k: "p", label: "Password", type: "password" }, { k: "p2", label: "Repeat password", type: "password" }], ok: "Save password",
             check: (x) => (x.p.length < 8 ? "Use at least 8 characters." : x.p !== x.p2 ? "The two passwords are different." : "") });
           const salt = crypto.getRandomValues(new Uint8Array(16));
           mem = await derive(f.p, salt);
           v.salt = b64(salt); v.check = await enc(mem, "callit"); save(v);
           return;
         }
-        await Modal.form({ title: "Unlock your wallets", text: "Enter the password you set for your Enrorax wallets.", fields: [{ k: "p", label: "Password", type: "password" }], ok: "Unlock",
+        await Modal.form({ title: "Unlock your wallets", text: "Enter the password you set for your Quorum wallets.", fields: [{ k: "p", label: "Password", type: "password" }], ok: "Unlock",
           check: async (x) => { try { const k = await derive(x.p, unb64(v.salt)); if ((await dec(k, v.check)) !== "callit") throw 0; mem = k; return ""; } catch { return "Wrong password."; } } });
       },
       async add(name, pk) {
@@ -924,7 +924,7 @@
             <div><span>Total value</span><b class="num big">${money(bal + posVal)}</b><span>Unrealized PnL</span><b class="num ${pnlCls(unreal)}">${signed(unreal)}</b></div>
             ${heatmap()}
           </div>
-          <div class="sp-foot"><div><span>Tradeable balance</span><b class="num">${money(bal)}</b></div><div class="r"><span>Your Enrorax wallets</span><a class="sp-pill" href="#/portfolio" data-act="pftab" data-v="wallets">${inEur() ? "" : I.eth}<b class="num">${money(wsum)}</b><em class="dim">${wallets.length}</em></a></div></div>
+          <div class="sp-foot"><div><span>Tradeable balance</span><b class="num">${money(bal)}</b></div><div class="r"><span>Your Quorum wallets</span><a class="sp-pill" href="#/portfolio" data-act="pftab" data-v="wallets">${inEur() ? "" : I.eth}<b class="num">${money(wsum)}</b><em class="dim">${wallets.length}</em></a></div></div>
         </div>
         <div class="card sp-card">
           <header class="sp-ctabs"><button data-act="spview" data-v="pnl" aria-pressed="${SP.view !== "cal"}">Realized PnL</button><button data-act="spview" data-v="cal" aria-pressed="${SP.view === "cal"}">${CAL_IC} Calendar</button><span class="sp">&nbsp;</span>${SP.view === "cal" ? "" : `<span class="num ${pnlCls(realizedR)}">${signed(realizedR)}</span>`}</header>
@@ -1031,7 +1031,7 @@
   const api = LIVE ? chainBackend() : null;
   const netProvider = new ethers.JsonRpcProvider(CHAIN.rpc, CHAIN_ID, { staticNetwork: true });
   const hubRead = HUB ? new ethers.Contract(HUB, HUB_ABI, netProvider) : null;
-  // ── profile pictures (on-chain, EnroraxAvatars): fetched in batches, cached as blob URLs
+  // ── profile pictures (on-chain, QuorumAvatars): fetched in batches, cached as blob URLs
   const AV_ABI = window.AVATARS_ABI, AV_BYTECODE = window.AVATARS_BYTECODE;
   const avRead = AVATARS ? new ethers.Contract(AVATARS, AV_ABI, netProvider) : null;
   const PFP = new Map(), pfpWant = new Set();
@@ -1371,7 +1371,7 @@
   const go = (h) => { location.hash = h; };
 
   // ═════════════════════════════ icons ═════════════════════════════
-  const LOGO = `<svg class="logo" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="cl-m"><rect width="24" height="24" fill="#fff"/><path d="M1 20.500 8.500 13" stroke="#000" stroke-width="1.700"/></mask></defs><path mask="url(#cl-m)" fill="currentColor" d="M3 2h18l-2.600 4.600H8.600v3.100h8.600l-2.400 4.300H8.600v3.400h9.800L21 22H3z"/></svg>`;
+  const LOGO = `<svg class="logo" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="q-m"><rect width="24" height="24" fill="#fff"/><path d="M12.200 12.200 23 23" stroke="#000" stroke-width="5.600"/></mask></defs><path mask="url(#q-m)" fill="currentColor" fill-rule="evenodd" d="M11 1.200a9.800 9.800 0 1 1 0 19.600 9.800 9.800 0 0 1 0-19.600Zm0 4.700a5.100 5.100 0 1 0 0 10.200 5.100 5.100 0 0 0 0-10.200Z"/><path d="M12.600 12.600 21.600 21.600" stroke="currentColor" stroke-width="3.200" stroke-linecap="butt"/></svg>`;
   const I = {
     theme: `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"/></svg>`,
     gas: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.300" aria-hidden="true"><path d="M2 11V2.500A1.500 1.500 0 0 1 3.500 1h3A1.500 1.500 0 0 1 8 2.500V11M1 11h8M2.500 4.500h5M8 5l1.700 1.300V9a.8.8 0 0 0 1.600 0V4.500L9.600 3"/></svg>`,
@@ -1425,7 +1425,7 @@
     else if (S.account) right = `<div class="hd-acct">${notch(I.eth, fmtEth(S.eth, 4) + " ETH", "copyv", S.account, "Copy wallet address")}${profileMenu()}</div>`;
     else right = `<button class="pill" data-act="connect">${t("connect")}</button>`;
     $("#bar").innerHTML = `
-      <a class="brand" href="#/" aria-label="Enrorax">${LOGO}<span>ENRORAX</span></a>
+      <a class="brand" href="#/" aria-label="Quorum">${LOGO}<span>QUORUM</span></a>
       <nav class="nav tabs">${links}</nav>
       <div class="tools">
         ${LIVE ? "" : chip}
@@ -1515,7 +1515,7 @@
         ${SOCIAL.x ? `<a class="sb-b" href="${esc(SOCIAL.x)}" target="_blank" rel="noopener" title="X">${I.x}</a>` : ""}
         ${CA ? `<button class="sb-b" data-act="copyca" title="${t("caCopy")}"><b>CA</b><span class="num">${short(CA)}</span>${I.copy}</button>` : `<span class="sb-b dim" title="${t("caTitleSoon")}"><b>CA</b> ${t("caSoonShort")}</span>`}
         <a class="sb-b" href="#/docs">${I.docs}<span>${t("docs")}</span></a>
-        <span class="sb-copy">© ${new Date().getFullYear()} enrorax</span>
+        <span class="sb-copy">© ${new Date().getFullYear()} quorum</span>
       </div>`;
   }
   const compact = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n));
@@ -2029,7 +2029,7 @@
     if (!LIVE) return gate(t("pfTitle"));
     const tabs = `<nav class="pf-cats">${[["spot", "Spot"], ["wallets", "Wallets"]].map(([k, l]) => `<button data-act="pftab" data-v="${k}" aria-pressed="${S.pfTab === k}">${l}</button>`).join("")}</nav>`;
     if (S.pfTab === "wallets") return `<div class="pf-shell">${banner()}${tabs}${pageWallets()}</div>`;
-    const body = !S.account ? `<div class="empty"><b>${t("pfConnect")}</b><div class="l-row" style="justify-content:center"><button class="btn primary" data-act="connect">${t("connectWallet")}</button><button class="btn" data-act="pftab" data-v="wallets">Use a Enrorax wallet</button></div></div>` : pageSpot();
+    const body = !S.account ? `<div class="empty"><b>${t("pfConnect")}</b><div class="l-row" style="justify-content:center"><button class="btn primary" data-act="connect">${t("connectWallet")}</button><button class="btn" data-act="pftab" data-v="wallets">Use a Quorum wallet</button></div></div>` : pageSpot();
     return `<div class="pf-wrap">${banner()}${tabs}${body}</div>${footer()}`;
   }
 
@@ -2193,7 +2193,7 @@
   function pageDocs() {
     const i = S.info, cfee = i.creatorFeeBps / 100, pfee = i.protocolFeeBps / 100, fee = cfee + pfee;
     const secs = [
-      ["dc1", `<p>Enrorax is a place to trade on questions that have a Yes or No answer. Each question is a market. You buy Yes if you think it will happen, No if you think it won't. When the answer is known, every share on the right side pays 1 ETH and the other side pays nothing.</p>
+      ["dc1", `<p>Quorum is a place to trade on questions that have a Yes or No answer. Each question is a market. You buy Yes if you think it will happen, No if you think it won't. When the answer is known, every share on the right side pays 1 ETH and the other side pays nothing.</p>
         <p>Anyone can open a market, and whoever opens one earns a cut of every trade on it. There is no company in the middle holding the money: it sits in a contract on Robinhood Chain until the market is settled.</p>`],
       ["dc2", `<p>The price of a Yes share is always between 0 and 1 ETH, and Yes plus No always adds up to 1. A Yes price of 0.62 reads as "the market thinks this is 62% likely".</p>
         <p>Nobody sets the price by hand. Each market has a pool holding Yes and No shares, and the price comes from the balance between the two:</p>
@@ -2207,11 +2207,11 @@
         <p>The liquidity is what lets people trade from the first minute. It is not a fee. When the market is settled you get back whatever the pool still holds on the winning side. That can be more or less than you put in, depending on how people traded: if most traders bet on the right side, the pool pays them and you get back less.</p>
         <p>Write questions that can be settled without an argument: one event, one date, one public source.</p>
         <p><b>Ranking.</b> The home page and the markets list are sorted by how much ETH the creator put in. The three biggest stakes get a Boosted tag. If you want your question seen, stake more: it also makes the price steadier, which traders prefer.</p>
-        <p><b>Network fees.</b> Whoever opens a market pays the network fee for it, and traders pay their own. Enrorax does not pay gas for anyone.</p>`],
+        <p><b>Network fees.</b> Whoever opens a market pays the network fee for it, and traders pay their own. Quorum does not pay gas for anyone.</p>`],
       ["dc5", `<p>Every buy and every sell pays <span class="num">${fee}%</span>:</p>
         <ul><li><span class="num">${cfee}%</span> goes to whoever opened the market.</li><li><span class="num">${pfee}%</span> goes to the protocol.</li></ul>
         <p>That is all. No fee to open a market, to claim winnings or to withdraw. A market keeps the fee it was opened with, so it can't change on you halfway through. See <a class="lnk" href="#/rewards">Creator rewards</a> for what creators earn.</p>`],
-      ["dc6", `<p>When trading closes, the Enrorax admin wallet reads the rules written on the market and declares the result: Yes, No, or Cancelled.</p>
+      ["dc6", `<p>When trading closes, the Quorum admin wallet reads the rules written on the market and declares the result: Yes, No, or Cancelled.</p>
         <ul><li><b>Yes or No:</b> each winning share pays 1 ETH. Click Claim on the market or in your portfolio.</li><li><b>Cancelled:</b> used when a question can't be settled fairly. Every share, Yes or No, pays 0.5 ETH.</li></ul>
         <p>If the admin has not settled a market 30 days after it closed, anyone can cancel it from the market page. Money can't stay locked because someone forgot.</p>`],
       ["dc7", `<p>When you buy, you can attach a note of up to 140 characters saying why. It is saved with the trade and shown on the market next to the amount you put in. Notes are public and can't be edited or deleted, so write accordingly.</p>`],
@@ -2629,7 +2629,7 @@
     async adimport() { await adminImport(); },
     async wlcreate() {
       await Vault.unlock();
-      const f = await Modal.form({ title: "Create a wallet", text: "A new wallet is generated in your browser. Back up its private key: Enrorax can't recover it.", fields: [{ k: "n", label: "Name", value: "Wallet " + (Vault.list().length + 1) }], ok: "Create" });
+      const f = await Modal.form({ title: "Create a wallet", text: "A new wallet is generated in your browser. Back up its private key: Quorum can't recover it.", fields: [{ k: "n", label: "Name", value: "Wallet " + (Vault.list().length + 1) }], ok: "Create" });
       const a = await Vault.add(f.n.slice(0, 24), ethers.Wallet.createRandom().privateKey);
       toast("Wallet created · " + short(a)); await loadWalletData(); wlPaint();
     },

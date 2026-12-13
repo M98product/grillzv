@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  Enrorax — site configuration
+//  Quorum — site configuration
 //  1. Deploy the contract (the site's "Deploy" page, or `npm run deploy:testnet`)
 //  2. Paste its address below, on the line of the matching network
 //  Until an address is set the site shows "Not deployed": it never displays sample data.
