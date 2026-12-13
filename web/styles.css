@@ -847,3 +847,7 @@ body { padding-bottom: 34px; }
 .ca-bar.off:hover { border-style: dashed; border-color: var(--line-strong); background: color-mix(in srgb, var(--panel) 70%, transparent); }
 .sb-b b { font-size: 10px; letter-spacing: .06em; background: var(--ink); color: var(--paper); border-radius: 4px; padding: 2px 5px; }
 .sb-b.dim b { background: var(--raise); color: var(--soft); }
+
+/* logo: bare monochrome mark + spaced uppercase wordmark */
+.brand { gap: 10px; font-family: var(--sans); font-size: 17px; font-weight: 600; letter-spacing: .16em; color: var(--ink); }
+.brand .logo { border-radius: 0; color: var(--ink); }

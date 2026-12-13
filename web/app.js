@@ -421,8 +421,9 @@
         return { eth, creatorFees, positions, rec: { marketsCreated: Number(rec.marketsCreated), creatorVolume: rec.creatorVolume, creatorEarned: rec.creatorEarned } };
       },
       async send(method, args, value) {
-        const c = read.connect(await Wallet.signer());
-        const tx = await c[method](...args, value ? { value } : {});
+        const signer = await Wallet.signer();
+        const c = read.connect(signer);
+        const tx = await sendTx(signer, await c[method].populateTransaction(...args, value ? { value } : {}));
         toast(t("sent"), txUrl(tx.hash));
         const rc = await tx.wait();
         let id = null;
@@ -453,8 +454,9 @@
       list.forEach((a, i) => S.names.set(a, out[i] || ""));
     },
     async send(method, args, value) {
-      const c = new ethers.Contract(HUB, HUB_ABI, await Wallet.signer());
-      const tx = await c[method](...args, value ? { value } : {});
+      const signer = await Wallet.signer();
+      const c = new ethers.Contract(HUB, HUB_ABI, signer);
+      const tx = await sendTx(signer, await c[method].populateTransaction(...args, value ? { value } : {}));
       toast(t("sent"), txUrl(tx.hash));
       await tx.wait();
       return { hash: tx.hash };
@@ -563,7 +565,20 @@
       try { const p = new ethers.Interface(ABI).parseError(e.data); if (p && T["E_" + p.name]) return t("E_" + p.name); } catch {}
       try { const p = new ethers.Interface(HUB_ABI).parseError(e.data); if (p && p.name === "NameTaken") return t("rwNameTaken"); if (p && p.name === "BadName") return t("rwNameBad"); } catch {}
     }
-    return e.shortMessage || e.message || String(e);
+    // wallets often wrap the real reason; dig it out instead of showing "could not coalesce error"
+    const inner = [e.info && e.info.error && e.info.error.message, e.error && e.error.message, e.info && e.info.error && e.info.error.data && e.info.error.data.message, e.error && e.error.data && e.error.data.message, e.info && e.info.payload && e.info.payload.error && e.info.payload.error.message].find((x) => typeof x === "string" && x);
+    const msg = e.shortMessage || e.message || String(e);
+    if (inner && (/coalesce|unknown error|internal json-rpc/i.test(msg) || e.code === "UNKNOWN_ERROR")) return inner;
+    if (/insufficient funds/i.test(inner || msg)) return t("E_funds");
+    return msg;
+  }
+  // Estimate gas on the public RPC and hand the wallet a ready gas limit: some wallets fail their own estimate on deployments.
+  async function sendTx(signer, req) {
+    const from = await signer.getAddress();
+    let gasLimit = null;
+    try { gasLimit = ((await netProvider.estimateGas({ ...req, from })) * 13n) / 10n; }
+    catch (e) { if (e.revert || (typeof e.data === "string" && e.data.length > 2)) throw e; }
+    return signer.sendTransaction(gasLimit ? { ...req, gasLimit } : req);
   }
 
   async function act(key, fn, okMsg) {
@@ -620,7 +635,7 @@
   const go = (h) => { location.hash = h; };
 
   // ═════════════════════════════ icons ═════════════════════════════
-  const LOGO = `<svg class="logo" width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--ink)"/><path d="M21.900 10.100A8.400 8.400 0 1 0 21.900 21.900" fill="none" stroke="var(--paper)" stroke-width="4.200" stroke-linecap="butt"/><rect x="20.100" y="13.600" width="4.800" height="4.800" transform="rotate(45 22.500 16)" fill="#3cf0a8"/></svg>`;
+  const LOGO = `<svg class="logo" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="cl-m"><rect width="24" height="24" fill="#fff"/><path d="M0.500 21.500 9.200 12.800" stroke="#000" stroke-width="1.700"/></mask></defs><path mask="url(#cl-m)" fill="currentColor" d="M12 1.200A10.800 10.800 0 0 0 1.200 12 10.800 10.800 0 0 0 12 22.800c3.300 0 6.200-1.400 8.200-3.700l-4.100-3.500A5.400 5.400 0 1 1 16.100 8.400l4.100-3.500A10.800 10.800 0 0 0 12 1.200Z"/></svg>`;
   const I = {
     theme: `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"/></svg>`,
     gas: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.300" aria-hidden="true"><path d="M2 11V2.500A1.500 1.500 0 0 1 3.500 1h3A1.500 1.500 0 0 1 8 2.500V11M1 11h8M2.500 4.500h5M8 5l1.700 1.300V9a.8.8 0 0 0 1.600 0V4.500L9.600 3"/></svg>`,
@@ -667,7 +682,7 @@
     else if (S.account) right = `<button class="pill ghost" data-act="disconnect" title="${t("disconnect")}"><span class="num">${fmtEth(S.eth, 3)} ETH</span><span class="dim">${who(S.account)}</span></button>`;
     else right = `<button class="pill" data-act="connect">${t("connect")}</button>`;
     $("#bar").innerHTML = `
-      <a class="brand" href="#/" aria-label="Callit">${LOGO}<span>callit</span></a>
+      <a class="brand" href="#/" aria-label="Callit">${LOGO}<span>CALLIT</span></a>
       <nav class="nav tabs">${links}</nav>
       <div class="tools">
         ${LIVE ? "" : chip}
@@ -1698,13 +1713,14 @@
       d.err = ""; d.busy = true; render();
       try {
         const signer = await Wallet.signer();
-        const c = await new ethers.ContractFactory(ABI, BYTECODE, signer).deploy(
+        const req = await new ethers.ContractFactory(ABI, BYTECODE, signer).getDeployTransaction(
           list.map((x) => x.q), list.map((x) => x.rules || ""), list.map((x) => x.category || ""), list.map((x) => x.t),
           { value: each * BigInt(list.length) }
         );
-        toast(t("sent"), txUrl(c.deploymentTransaction().hash));
-        await c.waitForDeployment();
-        d.address = await c.getAddress(); d.seeded = list.length;
+        const tx = await sendTx(signer, req);
+        toast(t("sent"), txUrl(tx.hash));
+        const rc = await tx.wait();
+        d.address = rc.contractAddress; d.seeded = list.length;
         LS.set("grillzv.contract." + CHAIN_ID, d.address);
       } catch (e) { console.error(e); d.err = errText(e); }
       d.busy = false; render();
@@ -1717,10 +1733,13 @@
       const d = S.hubDep;
       d.err = ""; d.busy = true; render();
       try {
-        const c = await new ethers.ContractFactory(HUB_ABI, HUB_BYTECODE, await Wallet.signer()).deploy(ADDRESS);
-        toast(t("sent"), txUrl(c.deploymentTransaction().hash));
-        await c.waitForDeployment();
-        d.address = await c.getAddress();
+        const signer = await Wallet.signer();
+        const req = await new ethers.ContractFactory(HUB_ABI, HUB_BYTECODE, signer).getDeployTransaction(ADDRESS);
+        const tx = await sendTx(signer, req);
+        toast(t("sent"), txUrl(tx.hash));
+        const rc = await tx.wait();
+        if (!rc || !rc.contractAddress || rc.status === 0) throw new Error("The deployment transaction failed on-chain.");
+        d.address = rc.contractAddress;
         LS.set("callit.hub." + CHAIN_ID, d.address);
       } catch (e) { console.error(e); d.err = errText(e); }
       d.busy = false; render();
