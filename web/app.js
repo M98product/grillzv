@@ -1430,7 +1430,6 @@
       <div class="tools">
         ${LIVE ? "" : chip}
         ${caChip("ca")}
-        ${S.hub.profile && S.hub.profile.name ? `<a class="me-chip" href="#/rewards">${rankIcon(S.hub.profile.level - 1, 16)}<b>${esc("@" + S.hub.profile.name)}</b></a>` : ""}
         ${right}
       </div>`;
     $("#mnav").innerHTML = r.name === "home" ? "" : links;

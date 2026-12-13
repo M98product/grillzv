@@ -34,7 +34,7 @@ window.GRILLZV_CONFIG = {
 
   // Profile pictures contract (deployed from the Admin tab). Empty = photos not turned on yet.
   avatars: {
-    4663: "",
+    4663: "0xaF17D3d6e409f713832e98001225f73274a92594",
   },
 
   // First block the site scans for on-chain events (the RPC refuses scans from block 0).
