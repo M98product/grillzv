@@ -1526,3 +1526,27 @@ input, textarea, select { border-radius: 8px; }
 .tkm-r .ava { border-radius: 50%; } .tkm-r b { font-weight: 500; } .tkm-r em { font-style: normal; } .tkm-r .tag { font-style: normal; font-size: 10px; padding: 1px 5px; }
 .tkm-r small { display: block; color: #777a8c; font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 230px; }
 .tkm-r .r { text-align: right; } .tkm-r .up, #tkmini .up { color: #2fe39a; } .tkm-r .down, #tkmini .down { color: #ff5c7c; }
+
+/* floating tracker window: drag by its header, resize from the corner */
+#tkmini { max-height: none; resize: both; min-width: 320px; min-height: 200px; }
+#tkmini header { cursor: grab; user-select: none; touch-action: none; }
+#tkmini.drag { opacity: .92; box-shadow: 0 30px 90px #000; } #tkmini.drag header { cursor: grabbing; }
+.tkm-b { flex: 1; min-height: 0; }
+.tkm-grip { color: #4a4e5a; font-size: 12px; letter-spacing: -2px; margin-right: 2px; }
+#tkmini::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 9px; height: 9px; border-right: 2px solid #ffffff30; border-bottom: 2px solid #ffffff30; border-radius: 0 0 3px 0; pointer-events: none; }
+
+/* KOLs: diamond username + trophy */
+.kol { display: inline-flex; align-items: center; gap: 4px; }
+.kol b { font-weight: 600; background: linear-gradient(100deg, #9ff3ff 0%, #a98cff 45%, #e6d4ff 60%, #7fd8ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.kol-t { flex: none; filter: drop-shadow(0 0 4px #f5c24366); }
+.kol-l { text-decoration: none; }
+tr.kol-row { background: linear-gradient(90deg, #a98cff1f, #a98cff05 70%, transparent) !important; } tr.kol-row > td { background: transparent !important; }
+tr.kol-row td:first-child { box-shadow: inset 2px 0 0 #a98cff !important; }
+.kol-badge { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 700; letter-spacing: .06em; color: #e6d4ff; background: #a98cff26; border: 1px solid #a98cff55; vertical-align: 3px; }
+.ad-card h3 .kol-t { vertical-align: -1px; margin-right: 4px; }
+.kol-f > div { display: flex; gap: 8px; } .kol-f input { flex: 1; }
+.kol-list { padding: 0 !important; gap: 0 !important; }
+.kol-list > p { padding: 14px 16px; }
+.ad-row.kolr { grid-template-columns: 26px 1fr auto; }
+.kol-ic { display: grid; place-items: center; }
+.modal textarea { border-radius: 9px; border: 1px solid #2c3037; background: #0e1013; color: #fff; padding: 10px 12px; font-size: 13px; font-family: inherit; resize: vertical; } .modal textarea:focus { outline: none; border-color: #5b74ff; }

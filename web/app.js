@@ -310,7 +310,18 @@
   };
   const txUrl = (h) => (CHAIN.explorer && h ? CHAIN.explorer + "/tx/" + h : "");
   const addrUrl = (a) => (CHAIN.explorer ? CHAIN.explorer + "/address/" + a : "");
-  const addrLink = (a) => `<a class="lnk num" href="#/tracker/${a}" title="Wallet profile">${who(a)}</a>${trackBtn(a)}`;
+  // KOLs: from config.js and from the site database (Admin → KOLs)
+  const KOL = new Map(((CFG.kols || []).filter((k) => k && isAddr(k.addr))).map((k) => [k.addr.toLowerCase(), k.label || ""]));
+  const KOL_CFG = new Set(KOL.keys());
+  try { Object.entries(JSON.parse(LS.get("quorum.kols.local")) || {}).forEach(([a, l]) => KOL.set(a, l)); } catch {}
+  const TROPHY = `<svg class="kol-t" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.500h8v4.300a4 4 0 0 1-8 0z" fill="#f5c243"/><path d="M4 3H1.800v1.300A2.700 2.700 0 0 0 4.300 7M12 3h2.200v1.300A2.700 2.700 0 0 1 11.700 7" fill="none" stroke="#f5c243" stroke-width="1.300"/><path d="M7 9.600h2v2.400h2.300v2.500H4.700V12H7z" fill="#f5c243"/><path d="M8 1.500h4v4.300a4 4 0 0 1-4 4z" fill="#000" opacity=".15"/></svg>`;
+  const isKol = (a) => !!a && KOL.has(String(a).toLowerCase());
+  const kolName = (a) => { const l = KOL.get(String(a).toLowerCase()); const n = a && S.names.get(String(a).toLowerCase()); return n ? "@" + n : l || short(a); };
+  const nameHtml = (a, txt) => (isKol(a) ? `<span class="kol" title="KOL">${TROPHY}<b>${esc(txt || kolName(a))}</b></span>` : esc(txt || who(a)));
+  async function loadKols() {
+    try { const j = await Site.api("op=kols"); if (j && j.kols) { for (const k of [...KOL.keys()]) if (!KOL_CFG.has(k)) KOL.delete(k); j.kols.forEach((k) => KOL.set(k.addr.toLowerCase(), k.label || "")); } } catch {}
+  }
+  const addrLink = (a) => `<a class="lnk num${isKol(a) ? " kol-l" : ""}" href="#/tracker/${a}" title="Wallet profile">${nameHtml(a)}</a>${trackBtn(a)}`;
 
   // ═════════════════════════════ market maker math (mirrors the contract) ═════════════════════════════
   function sqrtUp(x) {
@@ -452,7 +463,7 @@
         const el = document.createElement("div");
         el.className = "modal-back";
         el.innerHTML = `<form class="modal" autocomplete="off"><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ""}${html}
-          ${fields.map((f, i) => `<label><span>${esc(f.label)}</span><input name="${f.k}" type="${f.type || "text"}" value="${esc(f.value || "")}" placeholder="${esc(f.ph || "")}" ${i === 0 ? "autofocus" : ""} ${f.mono ? 'class="num"' : ""}></label>`).join("")}
+          ${fields.map((f, i) => `<label><span>${esc(f.label)}</span>${f.type === "textarea" ? `<textarea name="${f.k}" rows="5" placeholder="${esc(f.ph || "")}">${esc(f.value || "")}</textarea>` : `<input name="${f.k}" type="${f.type || "text"}" value="${esc(f.value || "")}" placeholder="${esc(f.ph || "")}" ${i === 0 ? "autofocus" : ""} ${f.mono ? 'class="num"' : ""}>`}</label>`).join("")}
           <p class="modal-err"></p><div class="modal-btns">${cancel ? `<button type="button" class="btn" data-m="x">${esc(cancel)}</button>` : ""}<button class="btn primary" type="submit">${esc(ok)}</button></div></form>`;
         document.body.appendChild(el);
         const form = el.querySelector("form"), err = el.querySelector(".modal-err");
@@ -462,6 +473,8 @@
         el.addEventListener("mousedown", (e) => { if (e.target === el) { close(); reject(new Error("cancelled")); } });
         el.querySelectorAll('[data-m="x"]').forEach((b) => b.addEventListener("click", () => { close(); reject(new Error("cancelled")); }));
         el.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(b.dataset.copy); } catch {} b.textContent = "Copied"; }));
+        el.querySelectorAll("[data-dl]").forEach((b) => b.addEventListener("click", () => { const blob = new Blob([JSON.stringify(TK.list.map((w) => ({ addr: w.addr, label: w.label || "" })), null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "quorum-tracker.json"; a.click(); }));
+        el.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => { const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".json,.txt,.csv,text/*"; inp.onchange = async () => { const fl = inp.files && inp.files[0]; if (fl) { const i = form.querySelector("textarea, input"); i.value = (await fl.text()).trim(); b.textContent = fl.name; } }; inp.click(); }));
         form.addEventListener("submit", async (e) => {
           e.preventDefault();
           const vals = Object.fromEntries(fields.map((f) => [f.k, form.elements[f.k].value.trim()]));
@@ -471,7 +484,7 @@
           if (msg) { err.textContent = msg; return; }
           close(); resolve(vals);
         });
-        setTimeout(() => { const i = form.querySelector("input"); if (i) i.focus(); }, 20);
+        setTimeout(() => { const i = form.querySelector("input, textarea"); if (i) i.focus(); }, 20);
       });
     },
   };
@@ -757,7 +770,7 @@
     const can = adminCan(), dis = !can || AD.busy ? "disabled" : "";
     const pts = pointsOf(effXp(x.xp, x.boost));
     return `<div class="ad-det">
-      <div class="ad-who">${avatar(a, 52)}${pfpUrl(a) ? `<button class="btn sm ad-rmpfp" data-act="adrmpfp" title="Remove this profile picture">Remove photo</button>` : ""}<div><b>${x.name ? "@" + esc(x.name) : short(a)}</b><div class="ad-notches">${notch("ID", idOf(a), "copyv", idOf(a), "Copy ID")}${notch("Address", short(a), "copyv", a, t("copy"))}<a class="btn sm" href="${esc(addrUrl(a))}" target="_blank" rel="noopener">Explorer ↗</a></div></div></div>
+      <div class="ad-who">${avatar(a, 52)}${isKol(a) ? '<span class="kol-badge">KOL</span>' : ""}${pfpUrl(a) ? `<button class="btn sm ad-rmpfp" data-act="adrmpfp" title="Remove this profile picture">Remove photo</button>` : ""}<div><b>${x.name ? "@" + esc(x.name) : short(a)}</b><div class="ad-notches">${notch("ID", idOf(a), "copyv", idOf(a), "Copy ID")}${notch("Address", short(a), "copyv", a, t("copy"))}<a class="btn sm" href="${esc(addrUrl(a))}" target="_blank" rel="noopener">Explorer ↗</a></div></div></div>
       <div class="ad-stats">
         <div><span>Balance</span><b class="num">${d ? fmtEth(d.bal, 4) : "…"} ETH</b></div>
         <div><span>Rank</span><b>${rankTag(x.rank)}</b></div>
@@ -771,6 +784,7 @@
       </div>
       <div class="ad-edit">
         <h4>Edit this account</h4>
+        <div class="ad-f"><label>KOL</label><div>${isKol(a) ? `<span class="kol-badge">${TROPHY} KOL</span><button type="button" class="btn sm" data-act="adkoloff" data-v="${a}" ${KOL_CFG.has(a.toLowerCase()) ? "disabled" : ""}>Remove KOL</button>` : `<button type="button" class="btn primary sm" data-act="adkolon" data-v="${a}">${TROPHY} Make KOL</button>`}</div></div>
         <form class="ad-f" data-adf="name"><label>Username</label><div><input id="ad-name" name="v" value="${esc(x.name)}" placeholder="a-z 0-9 _ (3 to 16)" ${dis}><button class="btn primary sm" ${dis}>Save</button>${x.name ? `<button type="button" class="btn sm" data-act="adclear" ${dis}>Remove</button>` : ""}</div></form>
         <form class="ad-f" data-adf="rank"><label>Rank</label><div><select name="v" ${dis}>${RANKS.map((r, i) => `<option value="${i}" ${i === x.rank ? "selected" : ""}>${r.n} · ${r.x}X · from ${xpTable()[i].toLocaleString("en-US")} XP</option>`).join("")}</select><button class="btn primary sm" ${dis}>Apply</button></div></form>
         <form class="ad-f" data-adf="xp"><label>Add XP</label><div><input id="ad-xp" name="v" inputmode="numeric" placeholder="500" ${dis}><button class="btn primary sm" ${dis}>Add</button><button type="button" class="btn sm" data-act="adresetxp" ${dis || (!x.bonus ? "disabled" : "")}>Reset to 0</button></div><small>Given by admin so far: ${x.bonus.toLocaleString("en-US")} XP</small></form>
@@ -786,12 +800,18 @@
     const q = AD.q.toLowerCase().trim();
     const list = (AD.list || []).filter((x) => !q || x.addr.toLowerCase().includes(q) || (x.name || "").toLowerCase().includes(q) || idOf(x.addr).includes(q));
     const waiting = S.markets.filter((m) => statusOf(m) === "closed").length;
-    const tabs = [["people", "People", AD.list ? AD.list.length : ""], ["markets", "Markets", waiting || ""], ["settings", "Settings", ""]].map(([k, l, n]) => `<button data-act="adtab" data-v="${k}" aria-pressed="${tab === k}">${l}${n !== "" ? `<i class="num">${n}</i>` : ""}</button>`).join("");
+    const tabs = [["people", "People", AD.list ? AD.list.length : ""], ["kols", "KOLs", KOL.size || ""], ["markets", "Markets", waiting || ""], ["settings", "Settings", ""]].map(([k, l, n]) => `<button data-act="adtab" data-v="${k}" aria-pressed="${tab === k}">${l}${n !== "" ? `<i class="num">${n}</i>` : ""}</button>`).join("");
     const head = `<header class="ad-top"><nav class="ad-tabs">${tabs}</nav><span class="sp"></span>
       <span class="ad-mode ${site ? "ok" : ""}" title="${site ? "Profile changes are saved by the site: free, you only sign." : "Each change is a transaction from your wallet."}"><i></i>${site ? "Free mode · site database" : "On-chain mode · each change is a transaction"}</span>
       <button class="btn sm" data-act="adreload">${AD.list ? "Refresh" : "Loading…"}</button></header>`;
     let body;
-    if (tab === "markets") body = `<div class="ad-single">${adminMarketsHtml() || `<div class="ad-card"><h3>Markets</h3><p>Connect the wallet that owns the markets contract to withdraw fees and resolve questions.</p></div>`}</div>`;
+    if (tab === "kols") {
+      const rows = [...KOL.entries()].map(([a, l]) => `<div class="ad-row kolr" data-act="adkolpick" data-v="${a}"><span class="kol-ic">${TROPHY}</span><span class="ad-u">${avatar(a, 28)}<span><b>${nameHtml(a, l ? l : "")}</b><i class="num">${short(a)}${KOL_CFG.has(a) ? " · from config.js" : ""}</i></span></span><span class="r">${KOL_CFG.has(a) ? "" : `<button class="btn sm" data-act="adkoloff" data-v="${a}">Remove</button>`}</span></div>`).join("");
+      body = `<div class="ad-single"><div class="ad-card"><h3>${TROPHY} KOLs</h3><p>KOLs get a diamond username and a trophy on every trade, in the tracker and in the leaderboards. ${site ? "Changes are saved by the site and seen by everyone right away." : "The site database is not connected yet: KOLs you add here are only shown to you. Connect it (Settings) or send me the addresses to put in config.js."}</p>
+        <form class="ad-f kol-f" data-adf="kol"><div><input name="v" placeholder="Wallet address 0x… or @username"><input name="l" placeholder="Display name (optional)"><button class="btn primary sm">Add KOL</button></div></form></div>
+        <div class="ad-card kol-list">${rows || `<p>No KOL yet.</p>`}</div></div>`;
+    }
+    else if (tab === "markets") body = `<div class="ad-single">${adminMarketsHtml() || `<div class="ad-card"><h3>Markets</h3><p>Connect the wallet that owns the markets contract to withdraw fees and resolve questions.</p></div>`}</div>`;
     else if (tab === "settings") body = `<div class="ad-single">
         <div class="ad-card ${site ? "" : "warn"}"><h3>Free profiles and XP</h3>${site
           ? `<p>Connected. Usernames, photos, referrals, XP and ranks are saved by the site. Nobody pays a fee; XP from trades is counted automatically.</p>`
@@ -800,7 +820,7 @@
     else {
       const rows = list.map((x) => `<div class="ad-row${same(x.addr, AD.sel) ? " sel" : ""}" data-act="adpick" data-v="${x.addr}">
         <span class="num dim">${x.order}</span>
-        <span class="ad-u">${avatar(x.addr, 28)}<span><b>${x.name ? "@" + esc(x.name) : short(x.addr)}</b><i class="num">${short(x.addr)} · ID ${idOf(x.addr)}</i></span></span>
+        <span class="ad-u">${avatar(x.addr, 28)}<span><b>${nameHtml(x.addr, x.name ? "@" + x.name : "")}</b><i class="num">${short(x.addr)} · ID ${idOf(x.addr)}</i></span></span>
         <span>${rankTag(x.rank, 12)}</span>
         <span class="r num">${x.eff.toLocaleString("en-US")}</span>
         <span class="r num">${x.trades}</span>
@@ -815,6 +835,16 @@
         <section class="ad-right">${adminDetailHtml()}</section></div>`;
     }
     return `<div class="ad-page">${head}${body}</div>`;
+  }
+  async function setKol(addr, on, label) {
+    const a = addr.toLowerCase();
+    if (on) KOL.set(a, label || ""); else KOL.delete(a);
+    const local = (() => { try { return JSON.parse(LS.get("quorum.kols.local")) || {}; } catch { return {}; } })();
+    if (on) local[a] = label || ""; else delete local[a];
+    LS.set("quorum.kols.local", JSON.stringify(local));
+    render();
+    if (Site.on()) { try { await Site.post("admin", "Quorum admin action", { target: addr, kol: !!on, kolLabel: label || "" }); toast(on ? "KOL added for everyone" : "KOL removed"); } catch (e) { toast(errText(e), "", true); } }
+    else toast(on ? "KOL added (only on this browser until the site database is connected)" : "KOL removed");
   }
   async function vaultAdmin(method, args, value) {
     AD.busy = "vault"; render();
@@ -1146,11 +1176,13 @@
   const TK = (() => { let v = {}; try { v = JSON.parse(LS.get("quorum.track")) || {}; } catch {} return { list: v.list || [], notify: v.notify !== false, seen: v.seen || 0, sel: "", tab: "trades", month: 0, day: "", all: null, at: 0, det: new Map(), unread: v.unread || 0, add: "" }; })();
   const tkSave = () => LS.set("quorum.track", JSON.stringify({ list: TK.list, notify: TK.notify, seen: TK.seen, unread: TK.unread }));
   const tkHas = (a) => TK.list.some((w) => same(w.addr, a));
-  const tkLabel = (a) => { const w = TK.list.find((x) => same(x.addr, a)); return (w && w.label) || who(a); };
+  const tkLabel = (a) => { const w = TK.list.find((x) => same(x.addr, a)); return (w && w.label) || (isKol(a) ? kolName(a) : who(a)); };
   const TRACK_IC = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round"><circle cx="8" cy="8" r="6.300"/><circle cx="8" cy="8" r="2.300"/><path d="M8 .500v2.200M8 13.300v2.200M.500 8h2.200M13.300 8h2.200"/></svg>`;
+  const IMP_IC = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.800 6.800 8 10l3.200-3.200M2.500 11v1.500a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V11"/></svg>`;
+  const EXP_IC = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2M4.800 5.200 8 2l3.200 3.200M2.500 11v1.500a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V11"/></svg>`;
   const BELL_IC = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.500"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.200 1.500H2.800z"/><path d="M6.500 14a1.600 1.600 0 0 0 3 0"/></svg>`;
   const trackBtn = (a) => (a ? `<button class="tk-b${tkHas(a) ? " on" : ""}" data-act="tktoggle" data-v="${a}" title="${tkHas(a) ? "Tracked: click to stop" : "Track this wallet"}">${TRACK_IC}</button>` : "");
-  const walletLink = (a) => `<a class="lnk num" href="#/tracker/${a}" title="Open wallet profile">${who(a)}</a>`;
+  const walletLink = (a) => `<a class="lnk num" href="#/tracker/${a}" title="Open wallet profile">${nameHtml(a)}</a>`;
   async function loadTracker(force) {
     if (!LIVE || !S.loaded) return;
     if (force || !TK.all || Date.now() - TK.at > 14000) {
@@ -1199,8 +1231,8 @@
     return { T, book, trades, vol, realized, unreal, d };
   }
   function tkTradeRows(list, withWho) {
-    return list.map((x) => { const m = marketById(x.marketId); if (!m) return ""; return `<tr class="${x.isBuy ? "buy" : "sell"}">
-      ${withWho ? `<td><span class="lb-who">${avatar(x.trader, 22)}<a class="lnk" href="#/tracker/${x.trader}">${esc(tkLabel(x.trader))}</a></span></td>` : ""}
+    return list.map((x) => { const m = marketById(x.marketId); if (!m) return ""; return `<tr class="${x.isBuy ? "buy" : "sell"}${isKol(x.trader) ? " kol-row" : ""}">
+      ${withWho ? `<td><span class="lb-who">${avatar(x.trader, 22)}<a class="lnk" href="#/tracker/${x.trader}">${nameHtml(x.trader, tkLabel(x.trader))}</a></span></td>` : ""}
       <td><b class="${x.isBuy ? "up" : "down"}">${x.isBuy ? "Buy" : "Sell"}</b></td>
       <td><span class="tag ${x.isYes ? "yes" : "no"}">${x.isYes ? "Yes" : "No"}</span></td>
       <td><a class="sp-mk" href="#/market/${m.id}">${thumb(m, "sp-th")}<span><b>${esc(m.question)}</b></span></a></td>
@@ -1219,7 +1251,7 @@
     else if (TK.tab === "calendar") body = `<div class="tk-cal">${calendarHtml(s.book.realizedPts, { trades: s.trades, claims: s.T.claims, month: TK.month, day: TK.day }, "tk")}${TK.day ? `<table class="tb sp-tb"><tbody>${tkTradeRows(s.trades.filter((x) => dayKey(x.time) === TK.day).reverse(), false)}</tbody></table>` : ""}</div>`;
     else body = s.trades.length ? `<table class="tb sp-tb tk-tb"><thead><tr><th>Type</th><th>Side</th><th>Market</th><th class="r">Amount</th><th class="r">Price</th><th class="r">When</th></tr></thead><tbody>${tkTradeRows([...s.trades].reverse().slice(0, 200), false)}</tbody></table>` : `<p class="sp-none">${TK.all ? "No trades yet." : "Loading…"}</p>`;
     return `<div class="tk-det">
-      <header class="tk-head">${avatar(a, 48)}<div><b>${esc(tkLabel(a))}</b><div class="ad-notches">${notch("Address", short(a), "copyv", a, t("copy"))}${CHAIN.explorer ? `<a class="sp-ib" href="${esc(addrUrl(a))}" target="_blank" rel="noopener" title="Explorer">${CUBE_IC}</a>` : ""}</div></div><span class="sp"></span>
+      <header class="tk-head">${avatar(a, 48)}<div><b>${nameHtml(a, tkLabel(a))}</b>${isKol(a) ? '<span class="kol-badge">KOL</span>' : ""}<div class="ad-notches">${notch("Address", short(a), "copyv", a, t("copy"))}${CHAIN.explorer ? `<a class="sp-ib" href="${esc(addrUrl(a))}" target="_blank" rel="noopener" title="Explorer">${CUBE_IC}</a>` : ""}</div></div><span class="sp"></span>
         ${tracked ? `<button class="btn sm" data-act="tkrename" data-v="${a}">Rename</button><button class="btn sm${w.mute ? "" : " on"}" data-act="tkmute" data-v="${a}" title="Alerts for this wallet">${BELL_IC} ${w.mute ? "Alerts off" : "Alerts on"}</button><button class="btn sm" data-act="tktoggle" data-v="${a}">Untrack</button>` : `<button class="btn primary sm" data-act="tktoggle" data-v="${a}">${TRACK_IC} Track wallet</button>`}
         <button class="btn sm" data-act="tkclose">Close</button></header>
       <div class="tk-stats">
@@ -1236,7 +1268,7 @@
   function pageTracker() {
     if (!LIVE) return gate("Tracker");
     const rows = TK.list.map((w) => { const s = TK.all ? tkStats(w.addr) : null, last = s && s.trades.length ? s.trades[s.trades.length - 1] : null;
-      return `<div class="tk-w${same(w.addr, TK.sel) ? " sel" : ""}" data-act="tkpick" data-v="${w.addr}">${avatar(w.addr, 30)}<div><b>${esc(tkLabel(w.addr))}</b><i class="num">${short(w.addr)}${last ? " · " + ago(last.time) : ""}</i></div>
+      return `<div class="tk-w${same(w.addr, TK.sel) ? " sel" : ""}" data-act="tkpick" data-v="${w.addr}">${avatar(w.addr, 30)}<div><b>${nameHtml(w.addr, tkLabel(w.addr))}</b><i class="num">${short(w.addr)}${last ? " · " + ago(last.time) : ""}</i></div>
         <span class="r"><b class="num ${s ? pnlCls(s.realized) : ""}">${s ? signed(s.realized) : "…"}</b><i class="num">${s ? s.trades.length + " trades" : ""}</i></span></div>`; }).join("");
     const feed = (TK.all || []).filter((x) => tkHas(x.trader)).reverse().slice(0, 150);
     const perm = window.Notification ? Notification.permission : "unsupported";
@@ -1247,12 +1279,24 @@
     return `<div class="tk-page">
       <section class="tk-left">
         <header class="tk-lh"><b>Tracked wallets</b><span class="num dim">${TK.list.length}</span><span class="sp"></span>
+          <button class="sp-ib" data-act="tkimport" title="Import a wallet list">${IMP_IC}</button><button class="sp-ib" data-act="tkexport" title="Export / share your list" ${TK.list.length ? "" : "disabled"}>${EXP_IC}</button>
           <button class="btn sm${TK.notify ? " on" : ""}" data-act="tknotify" title="Alerts when a tracked wallet trades">${BELL_IC} ${TK.notify ? "Alerts on" : "Alerts off"}</button></header>
         <form class="tk-add" data-adf="tkadd"><input name="v" id="tk-add" class="num" placeholder="Paste a wallet address (0x…) or @username" autocomplete="off"><button class="btn primary sm">Track</button></form>
         ${TK.notify && perm === "default" ? `<button class="tk-perm" data-act="tkperm">${BELL_IC} Also notify me when this tab is in the background</button>` : ""}
         <div class="tk-list">${rows || `<p class="wl-none">No wallet tracked yet.</p>`}</div>
       </section>
       <section class="tk-right">${right}</section></div>`;
+  }
+  function tkImport(txt) {
+    txt = String(txt || "").trim(); let items = [];
+    const m = txt.match(/import=([^&\s]+)/); if (m) txt = "QTRACK:" + decodeURIComponent(m[1]);
+    if (txt.startsWith("QTRACK:")) { try { items = JSON.parse(decodeURIComponent(escape(atob(txt.slice(7))))); } catch { items = []; } }
+    else if (txt.startsWith("[")) { try { items = JSON.parse(txt); } catch { items = []; } }
+    else items = txt.split(/[\n;]+/).map((l) => { const [a, ...r] = l.split(","); return { addr: (a || "").trim(), label: r.join(",").trim() }; });
+    let n = 0;
+    for (const it of items) { const a = String((it && (it.addr || it)) || "").trim(); if (!isAddr(a) || tkHas(a)) continue; TK.list.push({ addr: ethers.getAddress(a.toLowerCase()), label: String(it.label || "").slice(0, 24), mute: false }); n++; }
+    if (n) { if (!TK.seen) TK.seen = S.feed && S.feed.length ? Math.max(...S.feed.map((f) => f.time)) : 0; tkSave(); TK.at = 0; }
+    return n;
   }
   function tkToggle(a, label) {
     if (tkHas(a)) { TK.list = TK.list.filter((w) => !same(w.addr, a)); toast("Stopped tracking " + who(a)); }
@@ -1342,7 +1386,7 @@
     const cache = new Map(); let st = null;
     const api = (qs) => fetch("/api/q?" + qs).then((r) => r.json());
     const ready = LIVE ? api("op=status").then((j) => (st = j && j.on ? j : { on: false })).catch(() => (st = { on: false })) : Promise.resolve((st = { on: false }));
-    ready.then((x) => { S.site = !!x.on; if (x.on) { PFP.clear(); S.rwAt = 0; } });
+    ready.then((x) => { S.site = !!x.on; if (x.on) { PFP.clear(); S.rwAt = 0; loadKols().then(() => render()); } });
     const mRead = () => new ethers.Contract(ADDRESS, ABI, netProvider);
     async function get(addrs, fresh) {
       const list = [...new Set(addrs.map((a) => a.toLowerCase()))], need = list.filter((a) => fresh || !cache.has(a));
@@ -1784,7 +1828,7 @@
 
   // ═════════════════════════════ router ═════════════════════════════
   function route() {
-    const h = location.hash.replace(/^#\/?/, "");
+    const h = location.hash.replace(/^#\/?/, "").split("?")[0];
     const [a, b] = h.split("/");
     if (a === "markets") return { name: "markets" };
     if (a === "market" && /^\d+$/.test(b || "")) return { name: "market", id: Number(b) };
@@ -1950,12 +1994,32 @@
   function paintMini() {
     let box = $("#tkmini");
     if (!TK.mini) { if (box) box.remove(); return; }
-    if (!box) { box = document.createElement("div"); box.id = "tkmini"; document.body.appendChild(box); }
+    if (!box) {
+      box = document.createElement("div"); box.id = "tkmini"; document.body.appendChild(box);
+      let r = null; try { r = JSON.parse(LS.get("quorum.tkwin")); } catch {}
+      const W = innerWidth, H = innerHeight;
+      r = r && r.w ? r : { x: 12, y: H - 44 - 460, w: 420, h: 460 };
+      r.w = Math.min(Math.max(320, r.w), W - 20); r.h = Math.min(Math.max(200, r.h), H - 60);
+      r.x = Math.min(Math.max(0, r.x), W - 120); r.y = Math.min(Math.max(0, r.y), H - 80);
+      Object.assign(box.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px", bottom: "auto" });
+      const save = () => { const b = box.getBoundingClientRect(); LS.set("quorum.tkwin", JSON.stringify({ x: b.left, y: b.top, w: b.width, h: b.height })); };
+      new ResizeObserver(() => { clearTimeout(box._t); box._t = setTimeout(save, 200); }).observe(box);
+      box.addEventListener("pointerdown", (e) => {
+        const hd = e.target.closest("header"); if (!hd || e.target.closest("button, a")) return;
+        e.preventDefault(); const b = box.getBoundingClientRect(), ox = e.clientX - b.left, oy = e.clientY - b.top;
+        box.classList.add("drag"); hd.setPointerCapture(e.pointerId);
+        const mv = (ev) => { box.style.left = Math.min(Math.max(0, ev.clientX - ox), innerWidth - 120) + "px"; box.style.top = Math.min(Math.max(0, ev.clientY - oy), innerHeight - 50) + "px"; };
+        const up = () => { box.classList.remove("drag"); hd.removeEventListener("pointermove", mv); hd.removeEventListener("pointerup", up); save(); };
+        hd.addEventListener("pointermove", mv); hd.addEventListener("pointerup", up);
+      });
+    }
     const list = (S.feed || []).filter((f) => tkHas(f.trader)).slice(0, 14);
-    box.innerHTML = `<header><b>${TRACK_IC} Tracker</b><span class="sb-st"><i></i>LIVE</span><span class="sp"></span><button class="sp-ib${TK.notify ? " on" : ""}" data-act="tknotify" title="Alerts ${TK.notify ? "on" : "off"}">${BELL_IC}</button><a class="btn sm" href="#/tracker" data-act="tkminiopen">Open</a><button class="sp-ib" data-act="tkmini" title="Close">${WI.x}</button></header>
+    const keep = box.querySelector(".tkm-b"), st = keep ? keep.scrollTop : 0;
+    box.innerHTML = `<header title="Drag to move"><span class="tkm-grip">⋮⋮</span><b>${TRACK_IC} Tracker</b><span class="sb-st"><i></i>LIVE</span><span class="sp"></span><button class="sp-ib${TK.notify ? " on" : ""}" data-act="tknotify" title="Alerts ${TK.notify ? "on" : "off"}">${BELL_IC}</button><a class="btn sm" href="#/tracker" data-act="tkminiopen">Open</a><button class="sp-ib" data-act="tkmini" title="Close">${WI.x}</button></header>
       <div class="tkm-b">${!TK.list.length ? `<p>No wallet tracked yet. Press the target icon next to a trader, or open the Tracker to paste an address.</p>`
-        : list.length ? list.map((f) => { const m = marketById(f.marketId); return m ? `<a class="tkm-r ${f.isBuy ? "buy" : "sell"}" href="#/market/${m.id}">${avatar(f.trader, 22)}<span><b>${esc(tkLabel(f.trader))}</b> <em class="${f.isBuy ? "up" : "down"}">${f.isBuy ? "bought" : "sold"}</em> <i class="tag ${f.isYes ? "yes" : "no"}">${f.isYes ? "Yes" : "No"}</i><small>${esc(m.question)}</small></span><span class="r"><b class="num ${f.isBuy ? "up" : "down"}">${fmtEth(f.eth, 4)}</b><small>${esc(ago(f.time))}</small></span></a>` : ""; }).join("")
+        : list.length ? list.map((f) => { const m = marketById(f.marketId); return m ? `<a class="tkm-r ${f.isBuy ? "buy" : "sell"}" href="#/market/${m.id}">${avatar(f.trader, 22)}<span><b>${nameHtml(f.trader, tkLabel(f.trader))}</b> <em class="${f.isBuy ? "up" : "down"}">${f.isBuy ? "bought" : "sold"}</em> <i class="tag ${f.isYes ? "yes" : "no"}">${f.isYes ? "Yes" : "No"}</i><small>${esc(m.question)}</small></span><span class="r"><b class="num ${f.isBuy ? "up" : "down"}">${fmtEth(f.eth, 4)}</b><small>${esc(ago(f.time))}</small></span></a>` : ""; }).join("")
         : `<p>Tracking ${TK.list.length} wallet${TK.list.length === 1 ? "" : "s"}. Their next trades show up here.</p>`}</div>`;
+    const nb = box.querySelector(".tkm-b"); if (nb && st) nb.scrollTop = st;
   }
   function paintStatus() {
     paintMini();
@@ -1991,7 +2055,7 @@
     const items = S.feed.slice(0, 14).map((f) => {
       const m = marketById(f.marketId);
       if (!m) return "";
-      return `<a class="tick" href="#/market/${m.id}"><span class="num dim">${who(f.trader)}</span> ${f.isBuy ? t("bought").toLowerCase() : t("sold").toLowerCase()} <b class="${f.isYes ? "up" : "down"}">${f.isYes ? t("yes") : t("no")}</b> <span class="num">${fmtEth(f.eth, 3)} ETH</span> <span class="tick-q">${esc(m.question)}</span> <span class="dim">${esc(ago(f.time))}</span></a>`;
+      return `<a class="tick" href="#/market/${m.id}"><span class="num dim">${nameHtml(f.trader)}</span> ${f.isBuy ? t("bought").toLowerCase() : t("sold").toLowerCase()} <b class="${f.isYes ? "up" : "down"}">${f.isYes ? t("yes") : t("no")}</b> <span class="num">${fmtEth(f.eth, 3)} ETH</span> <span class="tick-q">${esc(m.question)}</span> <span class="dim">${esc(ago(f.time))}</span></a>`;
     }).filter(Boolean);
     if (!items.length) return "";
     const row = items.join("");
@@ -2126,7 +2190,7 @@
   function takeTile(x) {
     const m = marketById(x.marketId);
     return `<a class="take tw ${x.isYes ? "yes" : "no"}" href="#/market/${x.marketId}"><p>${esc(x.text)}</p>
-      <div class="take-meta"><span class="tag ${x.isYes ? "yes" : "no"}">${x.isYes ? t("yes") : t("no")}</span><span class="num"><b>${fmtEth(x.eth, 4)} ETH</b> ${t("staked")}</span><span class="num">${who(x.author)}</span></div>
+      <div class="take-meta"><span class="tag ${x.isYes ? "yes" : "no"}">${x.isYes ? t("yes") : t("no")}</span><span class="num"><b>${fmtEth(x.eth, 4)} ETH</b> ${t("staked")}</span><span class="num">${nameHtml(x.author)}</span></div>
       ${m ? `<span class="tw-q">${esc(m.question)}</span>` : ""}</a>`;
   }
 
@@ -2405,7 +2469,7 @@
     const trades = S.trades[id] || [], takes = S.takes[id] || [];
     const st = statusOf(m), h = heatOf(m);
     const rows = trades.slice(-30).reverse().map((x) => `
-      <tr><td>${addrLink(x.trader)}</td>
+      <tr${isKol(x.trader) ? ' class="kol-row"' : ""}><td>${addrLink(x.trader)}</td>
       <td><span class="tag ${x.isYes ? "yes" : "no"}">${x.isBuy ? t("bought") : t("sold")} ${x.isYes ? t("yes") : t("no")}</span></td>
       <td class="r num">${fmtShares(x.shares)}</td><td class="r num">${fmtEth(x.eth, 4)} ETH</td><td class="r num">${pct(x.priceYes)}</td><td class="dim">${esc(ago(x.time))}</td></tr>`).join("");
     const takeList = takes.slice().reverse().map((x) => `
@@ -2965,6 +3029,7 @@
     if (changed) {
       const first = !lastRoute;
       lastRoute = key;
+      if (r.name === "tracker" && /import=/.test(location.hash)) { const code = location.hash.split("import=")[1]; history.replaceState(null, "", "#/tracker"); setTimeout(() => actions.tkimport(null, "QTRACK:" + decodeURIComponent(code)).catch(() => {}), 300); }
       if (r.name === "tracker") { if (TK.sel !== r.addr) { TK.sel = r.addr; TK.tab = "trades"; TK.day = ""; TK.month = 0; } }
       clearTimeout(onRoute._calm);
       if (r.name === "home") { document.documentElement.classList.remove("calm"); onRoute._calm = setTimeout(() => document.documentElement.classList.add("calm"), 1400); }
@@ -3107,6 +3172,18 @@
     tktoggle(el) { tkToggle(el.dataset.v); render(); if (route().name === "tracker") loadTracker(true).then(render); },
     async tkpick(el) { location.hash = "#/tracker/" + el.dataset.v; },
     tkclose() { location.hash = "#/tracker"; },
+    async tkexport() {
+      const data = TK.list.map((w) => ({ addr: w.addr, label: w.label || "" }));
+      const code = "QTRACK:" + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+      const link = (SITE_URL || location.origin) + "/#/tracker?import=" + encodeURIComponent(code.slice(7));
+      await Modal.form({ title: "Share your tracked wallets", text: `${data.length} wallet${data.length === 1 ? "" : "s"}. Anyone can import this list into their own tracker.`,
+        html: `<div class="modal-key num">${esc(link)}</div><div class="l-row"><button type="button" class="btn sm" data-copy="${esc(link)}">Copy link</button><button type="button" class="btn sm" data-copy="${esc(code)}">Copy code</button><button type="button" class="btn sm" data-dl="1">Download file</button></div>`, ok: "Done", cancel: "" }).catch(() => {});
+    },
+    async tkimport(el, preset) {
+      const f = await Modal.form({ title: "Import tracked wallets", text: "Paste a share link, a share code, or a list of addresses (one per line, optional name after a comma). You can also pick a file.", fields: [{ k: "c", label: "Link, code or addresses", value: preset || "", type: "textarea", ph: "0x…, name\n0x…" }], ok: "Import",
+        html: `<div class="l-row"><button type="button" class="btn sm" data-pick="1">Choose a file…</button></div>` });
+      const n = tkImport(f.c); toast(n ? `Imported ${n} wallet${n === 1 ? "" : "s"}` : "Nothing new to import", "", !n); render(); if (n) loadTracker(true).then(render);
+    },
     tkmini() { TK.mini = !TK.mini; if (TK.mini) { TK.unread = 0; tkSave(); } paintStatus(); renderBar(route()); },
     tkminiopen() { TK.mini = false; paintStatus(); },
     tktab(el) { TK.tab = el.dataset.v; render(); },
@@ -3117,6 +3194,9 @@
     curswap() { S.cur = S.cur === "EUR" ? "ETH" : "EUR"; LS.set("callit.cur", S.cur); if (S.cur === "EUR" && !S.eur) refreshUsd(); render(); },
     async adpick(el) { AD.sel = el.dataset.v; AD.det = null; render(); await loadAdminDetail(AD.sel); if (route().name === "admin") render(); },
     adtab(el) { AD.tab = el.dataset.v; render(); },
+    async adkolon(el) { await setKol(el.dataset.v, true, ""); },
+    async adkoloff(el) { await setKol(el.dataset.v, false); },
+    adkolpick(el) { if (el.closest("button")) return; AD.tab = "people"; AD.sel = ethers.getAddress(el.dataset.v); AD.det = null; render(); loadAdminDetail(AD.sel).then(render); },
     async adreload() { AD.list = AD.list || null; await loadAdmin(true); render(); },
     async adclear() { await adminTx("name", "adminSetName", [AD.sel, ""]); },
     async adresetxp() { await adminTx("xp", "setBonusXp", [AD.sel, 0]); },
@@ -3237,6 +3317,14 @@
     }
     else if (k === "upgrade") { const pct = parseInt(v, 10); if (!(pct >= 0 && pct <= 100)) return toast("Enter a percentage from 0 to 100", "", true); job = runUpgrade(pct); }
     else if (k === "autoshare") { const pct = parseInt(v, 10); if (!(pct >= 0 && pct <= 100)) return toast("Enter a percentage from 0 to 100", "", true); job = (async () => { await act("w", () => api.send("setRewards", [VAULT, pct * 100]), "Saved on-chain"); AD.at = 0; await loadAdmin(true); render(); })(); }
+    else if (k === "kol") {
+      job = (async () => {
+        let a = v.trim(); const label = (f.elements.l.value || "").trim();
+        if (a.startsWith("@") || (!isAddr(a) && /^[a-z0-9_]{3,16}$/.test(a))) { const n = a.replace(/^@/, ""); a = hubRead ? await hubRead.addressOf(n).catch(() => "") : ""; if (!a || a === ethers.ZeroAddress) throw new Error("No wallet has this username."); }
+        if (!isAddr(a)) throw new Error("Enter a wallet address or a username.");
+        await setKol(ethers.getAddress(a.toLowerCase()), true, label); f.reset();
+      })();
+    }
     else if (k === "tkadd") {
       job = (async () => {
         let a = v.trim();

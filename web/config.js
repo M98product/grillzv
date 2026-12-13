@@ -50,6 +50,12 @@ window.GRILLZV_CONFIG = {
     4663: 130000000,
   },
 
+  // KOLs: highlighted everywhere with a diamond username and a trophy.
+  // Add them from Admin → KOLs (saved by the site once its database is connected), or list them here:
+  //   { addr: "0x…", label: "Name shown" },
+  kols: [
+  ],
+
   // Account ID that sees the Admin tab (your ID is in the profile menu, top right).
   admin: "358648640",
 

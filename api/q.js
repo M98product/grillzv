@@ -66,6 +66,7 @@ module.exports = async (req, res) => {
         const out = list.length ? await redis(list.map((a) => ["HMGET", "p:" + a, "name", "ref", "refs", "bonus", "boost", "pv", "joined"])) : [];
         return res.json({ profiles: list.map((a, i) => { const [name, ref, refs, bonus, boost, pv, joined] = out[i] || []; return pub(a, { name, ref, refs, bonus, boost, pv, joined }); }) });
       }
+      if (op === "kols") { const [h] = await redis([["HGETALL", "kols"]]); const o = toObj(h); return res.json({ kols: Object.keys(o).map((a) => ({ addr: a, label: o[a] })) }); }
       if (op === "name") { const [a] = await redis([["GET", "n:" + String(q.n || "").toLowerCase()]]); return res.json({ addr: a || "" }); }
       if (op === "refs") { const [m] = await redis([["SMEMBERS", "r:" + lower(q.a)]]); return res.json({ refs: m || [] }); }
       if (op === "pfp") {
@@ -114,6 +115,8 @@ module.exports = async (req, res) => {
       if (Number.isFinite(d.bonus)) cmds.push(["HSET", "p:" + t, "bonus", String(Math.max(0, Math.floor(d.bonus)))]);
       if (Number.isFinite(d.boost)) cmds.push(["HSET", "p:" + t, "boost", String(Math.min(1000, Math.max(0, Math.floor(d.boost))))]);
       if (d.rmPfp) cmds.push(["HDEL", "p:" + t, "pfp", "pv"]);
+      if (d.kol === true) cmds.push(["HSET", "kols", t, String(d.kolLabel || "").slice(0, 24)]);
+      if (d.kol === false) cmds.push(["HDEL", "kols", t]);
       await redis(cmds);
       return res.json({ ok: true });
     }
