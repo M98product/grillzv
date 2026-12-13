@@ -657,7 +657,9 @@
     if (!isOwner()) return "";
     const waiting = S.markets.filter((m) => statusOf(m) === "closed");
     return `<div class="ad-card"><h3>Markets</h3>
-      <div class="ad-kv"><span>Protocol fees</span><b class="num">${fmtEth(S.info.protocolFees, 5)} ETH</b><button class="btn sm" data-act="wproto" ${S.info.protocolFees === 0n || S.busy ? "disabled" : ""}>${t("withdraw")}</button></div>
+      <div class="ad-kv"><span>Protocol fees (your 1%)</span><b class="num">${fmtEth(S.info.protocolFees, 5)} ETH</b></div>
+      <div class="ad-kv"><button class="btn sm" data-act="wproto" ${S.info.protocolFees === 0n || S.busy ? "disabled" : ""}>Withdraw to me</button>${VAULT ? `<button class="btn primary sm" data-act="wprotovault" ${S.info.protocolFees === 0n || S.busy ? "disabled" : ""}>Send all to XP rewards</button>` : ""}</div>
+      ${VAULT ? `<form class="ad-f" data-adf="vsplit"><label>Or share them: % that goes to XP rewards (the rest goes to you)</label><div><input name="v" class="num" inputmode="numeric" value="${LS.get("quorum.split") || "20"}" ${S.info.protocolFees === 0n || S.busy ? "disabled" : ""}><button class="btn sm" ${S.info.protocolFees === 0n || S.busy ? "disabled" : ""}>Share fees</button></div></form>` : ""}
       <h4>${t("toResolve")}</h4>
       ${waiting.length ? waiting.map((m) => `<a class="ad-q" href="#/market/${m.id}">${esc(m.question)}<span class="dim">${t("ended")} ${fmtDate(m.closeTime)}</span></a>`).join("") : `<p class="soft">${t("nothingToResolve")}</p>`}</div>`;
   }
@@ -2634,6 +2636,7 @@
       if (S.creatorFees > 0n) await actions.wcreator();
     },
     wproto() { return act("w", () => api.send("withdrawProtocolFees", [S.account]), t("okWithdraw")); },
+    wprotovault() { return act("w", () => api.send("withdrawProtocolFees", [VAULT]), "Fees sent to the XP rewards vault"); },
     reload() { location.href = location.pathname + location.search + "#/markets"; location.reload(); },
     // deploy page
     async dconnect() {
@@ -2826,6 +2829,12 @@
           AD.vNew = rc.contractAddress; LS.set("quorum.vault." + CHAIN_ID, rc.contractAddress);
         } finally { AD.busy = ""; render(); }
       })();
+    }
+    else if (k === "vsplit") {
+      const pct = parseInt(v, 10); if (!(pct >= 0 && pct <= 100)) return toast("Enter a percentage from 0 to 100", "", true);
+      LS.set("quorum.split", String(pct));
+      const part = (S.info.protocolFees * BigInt(pct)) / 100n;
+      job = (async () => { await act("w", () => api.send("withdrawProtocolFees", [S.account]), t("okWithdraw")); if (part > 0n) await vaultAdmin("fund", [], part); })();
     }
     else if (k === "vfund") { const w = parseAmount(v); if (!w) return toast("Enter an amount in ETH", "", true); job = vaultAdmin("fund", [], w); }
     else if (k === "vwithdraw") { const w = parseAmount(v); if (!w) return toast("Enter an amount in ETH", "", true); job = vaultAdmin("withdraw", [w]); }
