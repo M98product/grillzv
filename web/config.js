@@ -24,7 +24,7 @@ window.GRILLZV_CONFIG = {
   // Rewards contract: usernames, referral links, XP (deployed from the site: #/launch). Empty = not live yet.
   hub: {
     46630: "",
-    4663: "",
+    4663: "0x19507148f19913d638892cC093276f2C5eF02b39",
   },
 
   // Links shown in the status bar. Leave empty to hide.
