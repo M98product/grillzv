@@ -741,7 +741,7 @@
     let right;
     if (r.name === "home") right = `<a class="pill" href="#/markets">${t("openApp")}</a>`;
     else if (!LIVE) right = r.name === "deploy" ? "" : `<a class="pill" href="#/launch">${t("launch")}</a>`;
-    else if (S.account) right = `<button class="pill ghost" data-act="disconnect" title="${t("disconnect")}">${I.eth}<span class="num">${fmtEth(S.eth, 3)} ETH</span><span class="dim">${short(S.account)}</span></button>`;
+    else if (S.account) right = profileMenu();
     else right = `<button class="pill" data-act="connect">${t("connect")}</button>`;
     $("#bar").innerHTML = `
       <a class="brand" href="#/" aria-label="Callit">${LOGO}<span>CALLIT</span></a>
@@ -754,6 +754,52 @@
       </div>`;
     $("#mnav").innerHTML = r.name === "home" ? "" : links;
     $("#mnav").hidden = r.name === "home";
+  }
+  // ── profile menu (top right, replaces the address pill)
+  const MI = {
+    acct: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="5.500" r="3"/><path d="M2.500 14.500c.6-3 2.800-4.500 5.500-4.500s4.900 1.500 5.500 4.500"/></svg>`,
+    bets: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2.500" width="12" height="11" rx="2"/><path d="M5 10.500V8M8 10.500V5.500M11 10.500V7"/></svg>`,
+    gear: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.200"/><path d="M8 1.500v2M8 12.500v2M1.500 8h2M12.500 8h2M3.400 3.400l1.400 1.400M11.200 11.200l1.400 1.400M3.400 12.600l1.400-1.400M11.200 4.800l1.400-1.400"/></svg>`,
+    bell: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.200 1.500H2.800z"/><path d="M6.500 14a1.600 1.600 0 0 0 3 0"/></svg>`,
+    friends: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="5" height="5" rx="1.500"/><rect x="9" y="2" width="5" height="5" rx="1.500"/><rect x="2" y="9" width="5" height="5" rx="1.500"/><circle cx="11.500" cy="11.500" r="2.500"/></svg>`,
+    rocket: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.500 2.500c2-1 4-1 4-1s0 2-1 4L8 10 6 8z"/><path d="M6 8 3.500 7.500 5 5.500h3M8 10l.5 2.500 2-1.500V8M4.500 11.500l-2 2"/></svg>`,
+    bug: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4.500" y="4.500" width="7" height="9" rx="3.500"/><path d="M6 4.500a2 2 0 0 1 4 0M8 7.500v6M2 8.500h2.500M11.500 8.500H14M2.500 5l2 1.500M13.500 5l-2 1.500M2.500 13l2-1.500M13.500 13l-2-1.500"/></svg>`,
+    out: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.500 2.500h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3M6.500 11 3.500 8l3-3M3.500 8h7"/></svg>`,
+  };
+  // notifications = real trades by other wallets on questions you created, newer than your last look
+  const notifList = () => {
+    if (!S.account) return [];
+    return S.feed.filter((f) => { const m = marketById(f.marketId); return m && same(m.creator, S.account) && !same(f.trader, S.account); }).slice(0, 30);
+  };
+  const notifSeen = () => Number(LS.get("callit.seen." + (S.account || "").toLowerCase()) || 0);
+  const notifNew = () => notifList().filter((f) => f.time > notifSeen()).length;
+  function profileMenu() {
+    const open = S.ui.menu, P = S.hub.profile, nm = P && P.name ? "@" + P.name : short(S.account), n = notifNew();
+    const bugHref = SOCIAL.discord || SOCIAL.x || "";
+    const item = (icon, label, attrs, extra = "") => `<li><${attrs.startsWith("href") ? "a" : "button"} class="pm-i" ${attrs}>${MI[icon]}<span>${label}</span>${extra}</${attrs.startsWith("href") ? "a" : "button"}></li>`;
+    let notes = "";
+    if (open && S.ui.notif) {
+      const list = notifList();
+      notes = `<div class="pm-notes">${list.length ? list.slice(0, 8).map((f) => { const m = marketById(f.marketId); return `<a href="#/market/${m.id}" class="${f.time > notifSeen() ? "new" : ""}"><b>${esc(who(f.trader))}</b> ${f.isBuy ? "bought" : "sold"} <span class="${f.isYes ? "up" : "down"}">${f.isYes ? "Yes" : "No"}</span> · <span class="num">${fmtEth(f.eth, 3)} ETH</span><em>${esc(m.question)}</em><i>${esc(ago(f.time))}</i></a>`; }).join("") : `<p>No activity on your questions yet.</p>`}</div>`;
+    }
+    return `<div class="pm${open ? " open" : ""}">
+      <button class="pm-btn" data-act="pmenu" aria-haspopup="true" aria-expanded="${open ? "true" : "false"}">${avatar(S.account, 30)}${n ? `<i class="pm-dot num">${n > 99 ? "99+" : n}</i>` : ""}</button>
+      ${open ? `<div class="pm-pop" role="menu">
+        <div class="pm-head">${avatar(S.account, 38)}<div><b>${esc(nm)}</b><span class="num">${I.eth} ${fmtEth(S.eth, 4)} ETH</span></div><button class="pm-copy" data-act="pmcopy" title="${t("copy")}">${I.copy}</button></div>
+        <ul>
+          ${item("acct", "Account and Rewards", `href="#/rewards" data-act="pmclose"`)}
+          ${item("bets", "My Bets", `href="#/portfolio" data-act="pmclose"`)}
+          ${item("gear", "Theme", `data-act="pmtheme"`, `<em>${document.documentElement.classList.contains("dark") ? "Dark" : "Light"}</em>`)}
+          ${item("bell", "Notifications", `data-act="pmnotif"`, n ? `<i class="pm-badge num">${n > 99 ? "99+" : n}</i>` : "")}
+          ${notes}
+          ${item("friends", "Invite Friends", `data-act="pminvite"`)}
+          ${item("rocket", "Feature Updates", `href="#/docs" data-act="pmclose"`)}
+          ${bugHref ? item("bug", "Report a Bug", `href="${esc(bugHref)}" target="_blank" rel="noopener" data-act="pmclose"`) : ""}
+          <li class="pm-sep"></li>
+          ${item("out", "Log Out", `data-act="pmlogout"`).replace('class="pm-i"', 'class="pm-i out"')}
+        </ul>
+      </div>` : ""}
+    </div>`;
   }
   const banner = () => (LIVE && !isAddr(CONFIG_ADDR) ? `<div class="banner"><span>${t("localBanner")}</span><a href="#/deploy">${t("contract")} →</a></div>` : "");
   const notLive = () => `<div class="empty"><b>${t("notLiveTitle")}</b>${t("notLiveSub", { net: esc(CHAIN.name) })}<br><a class="btn primary" href="#/launch">${t("launch")}</a></div>`;
@@ -1887,6 +1933,18 @@
       d.busy = false; render();
     },
     tour() { Tour.start(); },
+    pmenu() { S.ui.menu = !S.ui.menu; S.ui.notif = false; renderBar(route()); },
+    pmclose() { S.ui.menu = false; S.ui.notif = false; renderBar(route()); },
+    pmtheme() { actions.theme(); renderBar(route()); },
+    pmnotif() { S.ui.notif = !S.ui.notif; if (!S.ui.notif) { const l = notifList(); if (l.length) LS.set("callit.seen." + S.account.toLowerCase(), String(l[0].time)); } renderBar(route()); },
+    async pmcopy() { try { await navigator.clipboard.writeText(S.account); } catch {} toast(t("copied") + " · " + short(S.account)); },
+    async pminvite() {
+      const P = S.hub.profile;
+      if (P && P.name) { const link = location.origin + location.pathname + "?ref=" + P.name; try { await navigator.clipboard.writeText(link); } catch {} toast(t("copied") + " · " + link); }
+      else { toast("Pick a username on the Rewards page to get your invite link"); location.hash = "#/rewards"; }
+      S.ui.menu = false; renderBar(route());
+    },
+    pmlogout() { S.ui.menu = false; disconnect(); },
     cfilters(el) { const k = el.dataset.col; S.cols[k].open = !S.cols[k].open; saveCols(); $("#grid").innerHTML = gridHtml(); },
     creset(el) { const k = el.dataset.col; S.cols[k].f = colF(k); saveCols(); $("#grid").innerHTML = gridHtml(); },
     freset() { S.ui.f = { traders: "", vol: "", stake: "" }; S.ui.q = ""; S.ui.cat = "all"; S.ui.state = "open"; S.ui.sort = "featured"; render(); },
@@ -1918,6 +1976,7 @@
   };
 
   document.addEventListener("click", (ev) => {
+    if (S.ui.menu && !ev.target.closest(".pm")) { S.ui.menu = false; S.ui.notif = false; renderBar(route()); }
     const el = ev.target.closest("[data-act]");
     if (!el) return;
     const fn = actions[el.dataset.act];
@@ -1925,6 +1984,7 @@
     if (el.tagName !== "A") ev.preventDefault();
     Promise.resolve(fn(el)).catch((e) => { console.error(e); toast(errText(e), "", true); });
   });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.ui.menu) { S.ui.menu = false; renderBar(route()); } });
   document.addEventListener("input", (ev) => {
     const el = ev.target;
     const sum = () => { const m = marketById(route().id), box = $("#sum"); if (m && box) box.innerHTML = tradeSummary(m); };
