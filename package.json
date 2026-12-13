@@ -7,7 +7,7 @@
     "web": "node scripts/serve.js",
     "compile": "node scripts/compile.js",
     "chain": "hardhat node",
-    "test": "node --test test/markets.test.js",
+    "test": "node --test test/",
     "deploy:local": "node scripts/deploy.js local",
     "deploy:testnet": "node scripts/deploy.js testnet",
     "deploy:mainnet": "node scripts/deploy.js mainnet",

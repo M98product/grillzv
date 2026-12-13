@@ -56,6 +56,17 @@ Le wallet qui déploie devient **l'admin** : lui seul déclare les résultats et
 
 Le dossier `web/` est un site statique : dépose-le tel quel sur Vercel, Netlify, Cloudflare Pages ou GitHub Pages.
 
+## Rewards & Callit Paid (2e contrat)
+
+`contracts/CallitHub.sol` se branche sur le contrat de marchés déjà déployé et ajoute :
+
+- **pseudos** uniques (`?ref=pseudo` = lien de parrainage) ;
+- **parrainage** : un parrain par wallet, définitif ;
+- **XP / niveaux** calculés on-chain (100 XP par marché ouvert, 10 par trade, 1 par 0,01 ETH échangé, 2 par 0,01 ETH échangé sur tes marchés, 300 par Callit Paid, 150 par filleul). Plus le niveau est haut, plus la remise sur Callit Paid et la part de parrainage sont grandes ;
+- **Callit Paid** : paiement (prix réglé en ETH par l'admin, affiché comme le plan à 299 $) qui épingle une question en tête du site pendant 24 h. Le revenu va à l'admin, moins la part du parrain.
+
+Déploiement : page `#/launch` du site (bouton « Deploy »), puis mettre l'adresse dans `web/config.js` → `hub`.
+
 ## Comment ça marche
 
 - **Créer** : le créateur pose une question, une date de clôture, et dépose de l'ETH (la liquidité). Le marché démarre à 50 %.

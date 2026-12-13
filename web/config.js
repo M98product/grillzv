@@ -13,6 +13,16 @@ window.GRILLZV_CONFIG = {
     4663: "0x5BD5351d413947EE492CA5db2C440ad5AC9edc1e", //  ← contract address on mainnet
   },
 
+  // Rewards & Callit Paid contract (deployed from the site: #/launch). Empty = not live yet.
+  hub: {
+    46630: "",
+    4663: "",
+  },
+  paidUsd: 299, // Callit Paid plan shown on the site, in USD
+
+  // Links shown in the status bar. Leave empty to hide.
+  social: { x: "", discord: "" },
+
   chains: {
     46630: {
       name: "Robinhood Chain Testnet",
