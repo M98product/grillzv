@@ -81,7 +81,7 @@
     d3: "Deploy the contract", d3p: "One transaction. The address is saved in this browser.", deployBtn: "Deploy to {net}", deploying: "Deploying…",
     dDone: "Contract deployed", dDoneP: "Paste this address in web/config.js (contracts → {id}) so every visitor uses this contract:", openSite: "Open the site on this contract",
     haveAddr: "I already have a contract address", useAddr: "Use", backDemo: "Forget this address", badAddr: "Invalid address.", connectedAs: "Connected: {a}", bal: "Balance: {b} ETH",
-    noWallet: "No wallet detected. Install MetaMask or Robinhood Wallet.", rejected: "Transaction cancelled.", sent: "Transaction sent…", viewTx: "View",
+    noWallet: "No browser wallet detected. Install MetaMask, or create a wallet in the Wallets tab.", rejected: "Transaction cancelled.", sent: "Transaction sent…", viewTx: "View",
     okBuy: "Purchase confirmed", okSell: "Sale confirmed", okCreate: "Market opened", okResolve: "Market resolved", okClaim: "Winnings received", okWithdraw: "Fees withdrawn",
     footNote: "Unaudited contracts. Nothing here is financial advice.", contract: "Contract", disconnect: "Disconnect",
     rpcError: "Can't reach the network. Retrying…", notFound: "Market not found.",
@@ -182,7 +182,7 @@
     dc4b: "Ranking",
   });
   Object.assign(T, {
-    navBoard: "Board", navAsk: "Ask", navEarn: "Earn", navTop: "Top", navDocs: "Docs", navMe: "My bets",
+    navBoard: "Board", navAsk: "Ask", navEarn: "Earn", navTop: "Top", navDocs: "Docs", navMe: "Portfolio", navWallets: "Wallets",
     heroTagLive: "Live on Robinhood Chain", heroL1: "Ask anything.", heroL2a: "Stake it", heroL2b: "to the top.", heroL3: "Earn on every trade.",
     heroSub: "Callit turns Yes / No questions into markets on Robinhood Chain. Put ETH behind yours to rank it higher, and keep <b>{cfee}% of everything traded on it</b>.",
     chipFee: "+{cfee}% to the asker", caLabel: "Contract address", caCopyBtn: "Copy",
@@ -374,11 +374,229 @@
       if (!this.eth) return null;
       try { const acc = await this.eth.request({ method: "eth_accounts" }); return acc[0] ? ethers.getAddress(acc[0]) : null; } catch { return null; }
     },
-    async signer() {
+    async signer(addr) {
+      const who = addr || S.account;
+      if (who && Vault.isMine(who) && !(S.ext && same(who, S.ext))) return Vault.signer(who);
       await this.ensureChain();
       return new ethers.BrowserProvider(this.eth).getSigner();
     },
   };
+
+  // ═════════════════════════════ in-site wallets ═════════════════════════════
+  // Keys are created in this browser and stored encrypted (AES-GCM, key from your password with PBKDF2).
+  // They never leave the browser. The password is kept in memory only until the tab is closed.
+  const Vault = (() => {
+    const KEY = "callit.wallets.v1";
+    let mem = null; // CryptoKey after unlock
+    const keys = new Map(); // addr(lower) -> private key, after unlock
+    const b64 = (u8) => btoa(String.fromCharCode(...u8));
+    const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+    const load = () => { try { return JSON.parse(LS.get(KEY)) || { salt: "", check: null, list: [] }; } catch { return { salt: "", check: null, list: [] }; } };
+    const save = (v) => LS.set(KEY, JSON.stringify(v));
+    async function derive(pass, salt) {
+      const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+      return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 250000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    }
+    async function enc(key, text) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text))); return { iv: b64(iv), ct: b64(ct) }; }
+    async function dec(key, o) { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(o.iv) }, key, unb64(o.ct))); }
+    return {
+      list: () => load().list,
+      has: () => !!load().salt,
+      unlocked: () => !!mem,
+      nameOf(a) { const w = load().list.find((x) => same(x.addr, a)); return w ? w.name : ""; },
+      isMine: (a) => load().list.some((x) => same(x.addr, a)),
+      async unlock() {
+        if (mem) return;
+        const v = load();
+        if (!v.salt) {
+          const f = await Modal.form({ title: "Set a wallet password", text: "Your Callit wallets are encrypted in this browser with this password. Nobody can recover it for you: if you lose it, you lose the wallets (back up each private key).", fields: [{ k: "p", label: "Password", type: "password" }, { k: "p2", label: "Repeat password", type: "password" }], ok: "Save password",
+            check: (x) => (x.p.length < 8 ? "Use at least 8 characters." : x.p !== x.p2 ? "The two passwords are different." : "") });
+          const salt = crypto.getRandomValues(new Uint8Array(16));
+          mem = await derive(f.p, salt);
+          v.salt = b64(salt); v.check = await enc(mem, "callit"); save(v);
+          return;
+        }
+        await Modal.form({ title: "Unlock your wallets", text: "Enter the password you set for your Callit wallets.", fields: [{ k: "p", label: "Password", type: "password" }], ok: "Unlock",
+          check: async (x) => { try { const k = await derive(x.p, unb64(v.salt)); if ((await dec(k, v.check)) !== "callit") throw 0; mem = k; return ""; } catch { return "Wrong password."; } } });
+      },
+      async add(name, pk) {
+        await this.unlock();
+        const w = new ethers.Wallet(pk), v = load();
+        if (v.list.some((x) => same(x.addr, w.address))) throw new Error("This wallet is already in your list.");
+        v.list.push({ name: name || "Wallet " + (v.list.length + 1), addr: w.address, archived: false, enc: await enc(mem, w.privateKey) });
+        save(v); keys.set(w.address.toLowerCase(), w.privateKey);
+        return w.address;
+      },
+      async key(a) {
+        await this.unlock();
+        const k = keys.get(a.toLowerCase()); if (k) return k;
+        const w = load().list.find((x) => same(x.addr, a)); if (!w) throw new Error("Unknown wallet");
+        const pk = await dec(mem, w.enc); keys.set(a.toLowerCase(), pk); return pk;
+      },
+      async signer(a) { return new ethers.Wallet(await this.key(a), netProvider); },
+      update(a, patch) { const v = load(); const w = v.list.find((x) => same(x.addr, a)); if (w) { Object.assign(w, patch); save(v); } },
+    };
+  })();
+
+  // small modal used for passwords, names and keys (no browser dialogs)
+  const Modal = {
+    form({ title, text, fields = [], ok = "OK", check, html = "", cancel = "Cancel" }) {
+      return new Promise((resolve, reject) => {
+        const el = document.createElement("div");
+        el.className = "modal-back";
+        el.innerHTML = `<form class="modal" autocomplete="off"><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ""}${html}
+          ${fields.map((f, i) => `<label><span>${esc(f.label)}</span><input name="${f.k}" type="${f.type || "text"}" value="${esc(f.value || "")}" placeholder="${esc(f.ph || "")}" ${i === 0 ? "autofocus" : ""} ${f.mono ? 'class="num"' : ""}></label>`).join("")}
+          <p class="modal-err"></p><div class="modal-btns">${cancel ? `<button type="button" class="btn" data-m="x">${esc(cancel)}</button>` : ""}<button class="btn primary" type="submit">${esc(ok)}</button></div></form>`;
+        document.body.appendChild(el);
+        const form = el.querySelector("form"), err = el.querySelector(".modal-err");
+        const close = () => { el.remove(); document.removeEventListener("keydown", esc_); };
+        const esc_ = (e) => { if (e.key === "Escape") { close(); reject(new Error("cancelled")); } };
+        document.addEventListener("keydown", esc_);
+        el.addEventListener("mousedown", (e) => { if (e.target === el) { close(); reject(new Error("cancelled")); } });
+        el.querySelectorAll('[data-m="x"]').forEach((b) => b.addEventListener("click", () => { close(); reject(new Error("cancelled")); }));
+        el.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(b.dataset.copy); } catch {} b.textContent = "Copied"; }));
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const vals = Object.fromEntries(fields.map((f) => [f.k, form.elements[f.k].value.trim()]));
+          const btn = form.querySelector('[type="submit"]'); btn.disabled = true;
+          const msg = check ? await check(vals) : "";
+          btn.disabled = false;
+          if (msg) { err.textContent = msg; return; }
+          close(); resolve(vals);
+        });
+        setTimeout(() => { const i = form.querySelector("input"); if (i) i.focus(); }, 20);
+      });
+    },
+  };
+
+  // ═════════════════════════════ wallets page ═════════════════════════════
+  const WL = { q: "", arch: false, src: [], dst: "", dstIn: "", amt: "", max: true, bal: new Map(), hold: new Map(), busy: false, at: 0 };
+  const WI = {
+    eyeOff: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 2l12 12M6.600 3.700A6.800 6.800 0 0 1 8 3.500c3.600 0 6 4.500 6 4.500a10.500 10.500 0 0 1-1.800 2.300M4.300 4.900C2.800 6 2 8 2 8s2.400 4.500 6 4.500c1 0 1.900-.3 2.700-.8"/><path d="M6.600 6.600a2 2 0 0 0 2.800 2.800"/></svg>`,
+    up: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 15V4M7.500 8.500 12 4l4.500 4.500M4 14v4.500A1.500 1.500 0 0 0 5.500 20h13a1.500 1.500 0 0 0 1.500-1.500V14"/></svg>`,
+    down: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M4 14v4.500A1.500 1.500 0 0 0 5.500 20h13a1.500 1.500 0 0 0 1.500-1.500V14"/></svg>`,
+    pen: `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10.500 2.500l3 3L5 14H2v-3z"/></svg>`,
+    key: `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5" cy="11" r="3"/><path d="M7.200 8.800 14 2M11 5l2 2M12.500 3.500l1.500 1.500"/></svg>`,
+    box: `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.500" y="2.500" width="13" height="3.500" rx="1"/><path d="M2.500 6v6.500a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V6M6.500 9h3"/></svg>`,
+    to: `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 8h11M9 4l4 4-4 4"/></svg>`,
+    x: `<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 2l8 8M10 2l-8 8"/></svg>`,
+  };
+  const wlAll = () => [...(S.ext ? [{ name: "Browser wallet", addr: S.ext, ext: true }] : []), ...Vault.list()];
+  const wlName = (a) => { if (S.ext && same(a, S.ext)) return "Browser wallet"; return Vault.nameOf(a) || short(a); };
+  async function loadWalletData() {
+    const list = wlAll().map((w) => w.addr);
+    if (!list.length || !LIVE) return;
+    const n = S.markets.length;
+    await Promise.all(list.map(async (a) => {
+      try {
+        const [bal, acc] = await Promise.all([netProvider.getBalance(a), S.loaded ? api.loadAccount(a, n).catch(() => null) : null]);
+        WL.bal.set(a.toLowerCase(), bal);
+        if (acc) WL.hold.set(a.toLowerCase(), acc.positions.size);
+      } catch (e) { console.error(e); }
+    }));
+    WL.at = Date.now();
+  }
+  function wlRow(w) {
+    const k = w.addr.toLowerCase(), bal = WL.bal.get(k), hold = WL.hold.get(k);
+    const using = S.account && same(w.addr, S.account), inSrc = WL.src.some((x) => same(x, w.addr)), isDst = WL.dst && same(WL.dst, w.addr);
+    return `<div class="wl-row${using ? " on" : ""}${inSrc ? " sel" : ""}${isDst ? " dst" : ""}${w.archived ? " arch" : ""}" draggable="true" data-addr="${w.addr}" data-act="wlpick" title="Click to add as a source, drag to a box on the right">
+      <div class="wl-w">${using ? `<i class="wl-on" title="Trading with this wallet"></i>` : ""}<b>${esc(w.name)}</b><button class="wl-ad num" data-act="copyv" data-v="${w.addr}" title="${t("copy")}">${short(w.addr)} ${I.copy}</button></div>
+      <div><span class="wl-pill num">${I.eth}${bal == null ? "…" : fmtEth(bal, 4)}</span></div>
+      <div><span class="wl-pill num" title="Markets where this wallet holds shares">${I.bets || MI.bets}${hold == null ? "…" : hold}</span></div>
+      <div class="wl-acts">
+        ${using ? `<span class="wl-using">Trading</span>` : `<button class="wl-use" data-act="wluse" data-v="${w.addr}">Trade with</button>`}
+        <button class="wl-ib" data-act="wldst" data-v="${w.addr}" title="Set as destination">${WI.to}</button>
+        ${w.ext ? "" : `<button class="wl-ib" data-act="wlname" data-v="${w.addr}" title="Rename">${WI.pen}</button>
+        <button class="wl-ib" data-act="wlkey" data-v="${w.addr}" title="Show private key">${WI.key}</button>
+        <button class="wl-ib" data-act="wlarchive" data-v="${w.addr}" title="${w.archived ? "Unarchive" : "Archive"}">${WI.box}</button>`}
+      </div>
+    </div>`;
+  }
+  function wlChip(a, zone) {
+    const bal = WL.bal.get(a.toLowerCase());
+    return `<div class="wl-chip"><b>${esc(wlName(a))}</b><span class="num dim">${short(a)}</span><span class="wl-pill num">${I.eth}${bal == null ? "…" : fmtEth(bal, 4)}</span><button class="wl-ib" data-act="wlrm" data-zone="${zone}" data-v="${a}" title="Remove">${WI.x}</button></div>`;
+  }
+  function pageWallets() {
+    const q = WL.q.toLowerCase();
+    const rows = wlAll().filter((w) => (WL.arch || !w.archived) && (!q || w.name.toLowerCase().includes(q) || w.addr.toLowerCase().includes(q)));
+    const nArch = Vault.list().filter((w) => w.archived).length;
+    const dstAddr = WL.dst || (isAddr(WL.dstIn) ? WL.dstIn : "");
+    const srcs = WL.src.filter((a) => !dstAddr || !same(a, dstAddr));
+    const can = !WL.busy && srcs.length && dstAddr && (WL.max || Number(WL.amt) > 0);
+    const empty = !wlAll().length
+      ? `<div class="wl-empty"><b>No wallets yet</b><p>Create a wallet here to trade without wallet pop-ups, or import one with its private key. Keys stay encrypted in this browser.</p><div><button class="btn sm" data-act="wlimport">Import</button><button class="btn primary sm" data-act="wlcreate">Create wallet</button></div></div>`
+      : !rows.length ? `<p class="wl-none">No wallet matches.</p>` : "";
+    return `<div class="wl-page">
+      <section class="wl-left">
+        <header class="wl-bar">
+          <label class="col-search wl-search">${I.search}<input id="wl-q" data-wl="q" placeholder="Search wallet" value="${esc(WL.q)}" autocomplete="off"></label>
+          <span class="sp"></span>
+          ${nArch ? `<button class="wl-ghost${WL.arch ? " on" : ""}" data-act="wlshowarch">${WI.eyeOff}${WL.arch ? "Hide" : "Show"} archived <span class="num dim">${nArch}</span></button>` : ""}
+          <button class="btn sm" data-act="wlimport">Import</button>
+          <button class="btn primary sm" data-act="wlcreate">Create</button>
+        </header>
+        <div class="wl-th"><span>Wallet</span><span>Balance</span><span>Holdings</span><span class="r">Actions</span></div>
+        <div class="wl-rows">${rows.map(wlRow).join("")}${empty}</div>
+      </section>
+      <section class="wl-right">
+        <div class="wl-zone" data-zone="src">
+          <header><b>Source wallets</b>${srcs.length ? `<span class="dim num">${srcs.length}</span>` : ""}</header>
+          <div class="wl-zb">${srcs.length ? srcs.map((a) => wlChip(a, "src")).join("") : `<div class="wl-drop">${WI.up}<span>Drag wallets to transfer from, or click them</span></div>`}</div>
+        </div>
+        <div class="wl-zone" data-zone="dst">
+          <header><b>Destination</b><button class="btn primary sm" data-act="wlsend" ${can ? "" : "disabled"}>${WL.busy ? "Sending…" : "Start Transfer"}</button></header>
+          <div class="wl-zb">
+            ${WL.dst ? wlChip(WL.dst, "dst") : `<div class="wl-drop">${WI.down}<span>Drag a wallet to transfer to</span></div>
+            <label class="wl-in"><span>or paste any address</span><input id="wl-dst" data-wl="dstIn" class="num" placeholder="0x…" value="${esc(WL.dstIn)}" autocomplete="off"></label>`}
+            <div class="wl-amt">
+              <label class="wl-in"><span>Amount from each source</span><input id="wl-amt" data-wl="amt" class="num" inputmode="decimal" placeholder="0.01" value="${esc(WL.max ? "" : WL.amt)}" ${WL.max ? "disabled" : ""}></label>
+              <button class="wl-max${WL.max ? " on" : ""}" data-act="wlmax">Max</button>
+            </div>
+            <p class="wl-note">${WL.max ? "Max sends each source's whole balance minus the network fee." : "Each source sends this amount in ETH."} Transfers are sent on ${esc(CHAIN.name)} and can't be undone.</p>
+          </div>
+        </div>
+      </section>
+    </div>`;
+  }
+  const wlPaint = () => { if (route().name === "wallets") render(); };
+  async function wlTransfer() {
+    const dst = WL.dst || WL.dstIn.trim();
+    if (!isAddr(dst)) throw new Error("Destination address is not valid.");
+    const srcs = WL.src.filter((a) => !same(a, dst));
+    WL.busy = true; wlPaint();
+    let ok = 0;
+    try {
+      for (const a of srcs) {
+        try {
+          const signer = await Wallet.signer(a);
+          if (!same(await signer.getAddress(), a)) throw new Error(`Switch your browser wallet to ${short(a)} first.`);
+          const bal = await netProvider.getBalance(a);
+          const fd = await netProvider.getFeeData();
+          const gas = ((await netProvider.estimateGas({ from: a, to: dst, value: 1n })) * 13n) / 10n;
+          const fee = fd.maxFeePerGas ? { maxFeePerGas: fd.maxFeePerGas, maxPriorityFeePerGas: fd.maxPriorityFeePerGas || 0n } : { gasPrice: fd.gasPrice };
+          const reserve = gas * (fd.maxFeePerGas || fd.gasPrice);
+          const value = WL.max ? bal - reserve : parseAmount(WL.amt);
+          if (value == null || value <= 0n) throw new Error(`${wlName(a)}: not enough ETH to cover the network fee.`);
+          if (value + reserve > bal) throw new Error(`${wlName(a)}: balance too low for ${fmtEth(value, 4)} ETH plus fee.`);
+          const tx = await signer.sendTransaction({ to: dst, value, gasLimit: gas, ...(Vault.isMine(a) && !(S.ext && same(a, S.ext)) ? fee : {}) });
+          toast(`${wlName(a)} → ${wlName(dst)}: ${fmtEth(value, 4)} ETH sent`, txUrl(tx.hash));
+          await tx.wait(); ok++;
+        } catch (e) { if (errText(e) !== t("rejected")) toast(errText(e), "", true); }
+      }
+    } finally {
+      WL.busy = false;
+      if (ok) WL.src = [];
+      await loadWalletData();
+      refresh();
+    }
+  }
+  async function useWallet(a) {
+    if (S.ext && same(a, S.ext)) { S.active = null; LS.del("callit.active"); S.account = S.ext; }
+    else { await Vault.unlock(); S.active = a; LS.set("callit.active", a); S.account = a; }
+    S.positions = new Map(); S.eth = 0n; S.creatorFees = 0n; S.rwAt = 0;
+    toast("Trading with " + wlName(a));
+    await refresh();
+  }
 
   // ═════════════════════════════ chain backend ═════════════════════════════
   function chainBackend() {
@@ -495,7 +713,7 @@
     feed: [], heat: new Map(), // marketId -> ETH traded in the last 24h
     trades: {}, takes: {}, leaders: null, homeTakes: [],
     hub: { on: !!HUB, paid: new Map(), profile: null, table: null, count: 0 },
-    names: new Map(), usd: 0, active: 0, ids: new Map(), idsN: 0, rwAt: 0, rwBusy: null, net: { ok: null, gas: null, block: 0 },
+    names: new Map(), usd: 0, nActive: 0, active: null, ext: null, accFor: null, hubFor: null, ids: new Map(), idsN: 0, rwAt: 0, rwBusy: null, net: { ok: null, gas: null, block: 0 },
     rw: { name: "", err: "", edit: false }, rwTab: "rewards", refs: null, series: null, lb: null,
     ui: { f: { traders: "", vol: "", stake: "" }, rw: 50, cat: "all", q: "", sort: "featured", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
     busy: null,
@@ -541,6 +759,8 @@
       const m = marketById(r.id);
       if (m) [S.trades[m.id], S.takes[m.id]] = await Promise.all([api.loadTrades(m.id, m.tradeCount), api.loadTakes(m.id, m.takeCount)]);
       if (m && hubRead) await Hub.names([m.creator, ...(S.trades[m.id] || []).slice(-30).map((x) => x.trader), ...(S.takes[m.id] || []).map((x) => x.author)]);
+    } else if (r.name === "wallets") {
+      if (force || Date.now() - WL.at > 14000) await loadWalletData();
     } else if (r.name === "rewards" && hubRead) {
       await warmRewards(false);
     } else if (r.name === "leaders" || r.name === "rewards") {
@@ -605,13 +825,13 @@
       const cutoff = nowS() - DAY, heat = new Map();
       for (const f of feed) if (f.time >= cutoff) heat.set(f.marketId, (heat.get(f.marketId) || 0n) + f.eth);
       S.heat = heat;
-      S.active = activeCount(feed);
-      loadIds();
-      if (S.account) {
-        const a = await api.loadAccount(S.account, markets.length);
-        S.eth = a.eth; S.creatorFees = a.creatorFees; S.positions = a.positions; S.rec = a.rec;
-      }
-      if (hubRead) { try { Object.assign(S.hub, await Hub.load(S.account)); if (S.hub.profile && !S.rw.name) S.rw.name = S.hub.profile.name; } catch (e) { console.error(e); } }
+      S.nActive = activeCount(feed);
+      if (!refresh._first) { refresh._first = 1; render(); }
+      const who = S.account;
+      await Promise.all([
+        who ? api.loadAccount(who, markets.length).then((a) => { if (who !== S.account) return; S.eth = a.eth; S.creatorFees = a.creatorFees; S.positions = a.positions; S.rec = a.rec; S.accFor = who; }) : Promise.resolve(),
+        hubRead ? Hub.load(who).then((h) => { if (who !== S.account) return; Object.assign(S.hub, h); S.hubFor = who; if (S.hub.profile && !S.rw.name) S.rw.name = S.hub.profile.name; }).catch((e) => console.error(e)) : Promise.resolve(),
+      ]);
       await loadRouteData(false);
     } catch (e) {
       console.error(e);
@@ -694,14 +914,15 @@
 
   async function connect() {
     try {
-      S.account = await Wallet.connect();
+      S.ext = await Wallet.connect();
       LS.set("grillzv.connected", "1");
+      if (!S.active) S.account = S.ext;
       await refresh();
     } catch (e) { toast(errText(e), "", true); }
   }
   function disconnect() {
-    S.account = null; S.positions = new Map(); S.eth = 0n; S.creatorFees = 0n;
-    LS.del("grillzv.connected");
+    S.account = null; S.ext = null; S.active = null; S.positions = new Map(); S.eth = 0n; S.creatorFees = 0n;
+    LS.del("grillzv.connected"); LS.del("callit.active");
     render();
   }
 
@@ -721,7 +942,7 @@
     if (a === "markets") return { name: "markets" };
     if (a === "market" && /^\d+$/.test(b || "")) return { name: "market", id: Number(b) };
     if (a === "launch") return { name: "deploy" };
-    if (a === "create" || a === "portfolio" || a === "deploy" || a === "leaders" || a === "docs" || a === "rewards") return { name: a };
+    if (a === "create" || a === "portfolio" || a === "deploy" || a === "leaders" || a === "docs" || a === "rewards" || a === "wallets") return { name: a };
     return { name: "home" };
   }
   const go = (h) => { location.hash = h; };
@@ -773,12 +994,12 @@
   function renderBar(r) {
     const cur = (n) => (r.name === n || (n === "markets" && r.name === "market") ? ' aria-current="page"' : "");
     const tab = (h, n, label) => `<a href="#/${h}"${cur(n)}>${label}</a>`;
-    const links = tab("markets", "markets", t("navBoard")) + tab("create", "create", t("navAsk")) + tab("rewards", "rewards", t("navRewards")) + tab("leaders", "leaders", t("navTop")) + tab("portfolio", "portfolio", t("navMe"));
+    const links = tab("markets", "markets", t("navBoard")) + tab("create", "create", t("navAsk")) + tab("rewards", "rewards", t("navRewards")) + tab("leaders", "leaders", t("navTop")) + tab("portfolio", "portfolio", t("navMe")) + tab("wallets", "wallets", t("navWallets"));
     const chip = LIVE ? `<span class="net-chip"><i></i>${esc(CHAIN.name)}</span>` : `<span class="net-chip off"><i></i>${t("preLaunch")}</span>`;
     let right;
     if (r.name === "home") right = `<a class="pill" href="#/markets">${t("openApp")}</a>`;
     else if (!LIVE) right = r.name === "deploy" ? "" : `<a class="pill" href="#/launch">${t("launch")}</a>`;
-    else if (S.account) right = profileMenu();
+    else if (S.account) right = `<div class="hd-acct">${notch(I.eth, fmtEth(S.eth, 4) + " ETH", "copyv", S.account, "Copy wallet address")}${profileMenu()}</div>`;
     else right = `<button class="pill" data-act="connect">${t("connect")}</button>`;
     $("#bar").innerHTML = `
       <a class="brand" href="#/" aria-label="Callit">${LOGO}<span>CALLIT</span></a>
@@ -801,6 +1022,7 @@
     friends: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="5" height="5" rx="1.500"/><rect x="9" y="2" width="5" height="5" rx="1.500"/><rect x="2" y="9" width="5" height="5" rx="1.500"/><circle cx="11.500" cy="11.500" r="2.500"/></svg>`,
     rocket: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.500 2.500c2-1 4-1 4-1s0 2-1 4L8 10 6 8z"/><path d="M6 8 3.500 7.500 5 5.500h3M8 10l.5 2.500 2-1.500V8M4.500 11.500l-2 2"/></svg>`,
     bug: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4.500" y="4.500" width="7" height="9" rx="3.500"/><path d="M6 4.500a2 2 0 0 1 4 0M8 7.500v6M2 8.500h2.500M11.500 8.500H14M2.500 5l2 1.500M13.500 5l-2 1.500M2.500 13l2-1.500M13.500 13l-2-1.500"/></svg>`,
+    wallet: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.500" y="3.500" width="13" height="10" rx="2"/><path d="M1.500 6.500h13M10.500 10h1.500"/></svg>`,
     out: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.500 2.500h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3M6.500 11 3.500 8l3-3M3.500 8h7"/></svg>`,
   };
   // notifications = real trades by other wallets on questions you created, newer than your last look
@@ -810,10 +1032,11 @@
   };
   const notifSeen = () => Number(LS.get("callit.seen." + (S.account || "").toLowerCase()) || 0);
   const notifNew = () => notifList().filter((f) => f.time > notifSeen()).length;
-  const idOf = (a) => (a ? S.ids.get(a.toLowerCase()) : 0);
-  const idTag = (a) => { const n = idOf(a); return n ? `<span class="idtag num" title="Account ID">#${n}</span>` : ""; };
+  // account ID: a permanent 9-digit number derived from the wallet address (same on every device)
+  const idOf = (a) => (a ? String((BigInt(ethers.keccak256(ethers.toUtf8Bytes("callit:" + a.toLowerCase()))) % 900000000n) + 100000000n) : "");
+  const notch = (label, value, act, v, title) => `<button class="notch" data-act="${act}" data-v="${esc(v)}" title="${esc(title)}"><b>${label}</b><span class="num">${value}</span><i>${I.copy}</i></button>`;
   function profileMenu() {
-    const open = S.ui.menu, P = S.hub.profile, nm = P && P.name ? "@" + P.name : short(S.account), n = notifNew();
+    const open = S.ui.menu, P = S.hub.profile, nm = P && P.name ? "@" + P.name : Vault.nameOf(S.account) || short(S.account), n = notifNew();
     const bugHref = SOCIAL.discord || SOCIAL.x || "";
     const item = (icon, label, attrs, extra = "") => `<li><${attrs.startsWith("href") ? "a" : "button"} class="pm-i" ${attrs}>${MI[icon]}<span>${label}</span>${extra}</${attrs.startsWith("href") ? "a" : "button"}></li>`;
     let notes = "";
@@ -824,10 +1047,12 @@
     return `<div class="pm${open ? " open" : ""}">
       <button class="pm-btn" data-act="pmenu" aria-haspopup="true" aria-expanded="${open ? "true" : "false"}">${avatar(S.account, 30)}${n ? `<i class="pm-dot num">${n > 99 ? "99+" : n}</i>` : ""}</button>
       ${open ? `<div class="pm-pop" role="menu">
-        <div class="pm-head">${avatar(S.account, 38)}<div><b>${esc(nm)}</b><span class="pm-id num" title="Your ID is your place in line: it is given on your first bet or question">${idOf(S.account) ? `ID #${idOf(S.account)}` : "No ID yet"}</span><span class="num">${I.eth} ${fmtEth(S.eth, 4)} ETH</span></div><button class="pm-copy" data-act="pmcopy" title="${t("copy")}">${I.copy}</button></div>
+        <div class="pm-head">${avatar(S.account, 38)}<div><b>${esc(nm)}</b><span class="num">${I.eth} ${fmtEth(S.eth, 4)} ETH</span></div></div>
+        <div class="pm-notches">${notch("ID", idOf(S.account), "copyv", idOf(S.account), "Copy your account ID")}${notch("Address", short(S.account), "copyv", S.account, t("copy"))}</div>
         <ul>
           ${item("acct", "Account and Rewards", `href="#/rewards" data-act="pmclose"`)}
-          ${item("bets", "My Bets", `href="#/portfolio" data-act="pmclose"`)}
+          ${item("bets", "Portfolio", `href="#/portfolio" data-act="pmclose"`)}
+          ${item("wallet", "Wallets", `href="#/wallets" data-act="pmclose"`, S.active ? `<em>${esc(Vault.nameOf(S.active))}</em>` : "")}
           ${item("gear", "Theme", `data-act="pmtheme"`, `<em>${document.documentElement.classList.contains("dark") ? "Dark" : "Light"}</em>`)}
           ${item("bell", "Notifications", `data-act="pmnotif"`, n ? `<i class="pm-badge num">${n > 99 ? "99+" : n}</i>` : "")}
           ${notes}
@@ -883,7 +1108,7 @@
     try {
       const [info, feed] = await Promise.all([api.loadInfo(), api.loadFeed(200)]);
       S.info = { ...S.info, accountCount: info.accountCount, totalTrades: info.totalTrades, totalVolume: info.totalVolume };
-      S.active = activeCount(feed);
+      S.nActive = activeCount(feed);
     } catch {}
     refreshNet();
   }
@@ -1380,6 +1605,7 @@
   function pagePortfolio() {
     if (!LIVE) return gate(t("pfTitle"));
     if (!S.account) return `<div class="wrap">${banner()}<div class="page-head"><h1 class="title">${t("pfTitle")}</h1></div><div class="empty"><b>${t("pfConnect")}</b><button class="btn primary" data-act="connect">${t("connectWallet")}</button></div></div>${footer()}`;
+    if (!S.loaded || S.accFor !== S.account) return `<div class="wrap">${banner()}<div class="page-head"><h1 class="title">${t("pfTitle")}</h1></div><div class="skel" style="height:110px;margin-bottom:14px"></div><div class="skel" style="height:320px"></div></div>`;
     let total = 0n, claimTotal = 0n;
     const rows = [];
     const ids = new Set([...S.positions.keys()]);
@@ -1431,8 +1657,8 @@
     else {
       const traders = all.filter((x) => x.trades > 0).sort(big("volume")).slice(0, 25);
       const creators = all.filter((x) => x.marketsCreated > 0).sort(big("creatorVolume")).slice(0, 25);
-      const tr = traders.map((x, i) => `<tr><td class="dim num">${i + 1}</td><td>${addrLink(x.addr)}${idTag(x.addr)}${me(x.addr)}</td><td class="r num">${x.trades}</td><td class="r num">${fmtEth(x.volume, 3)} ETH</td></tr>`).join("");
-      const cr = creators.map((x, i) => `<tr><td class="dim num">${i + 1}</td><td>${addrLink(x.addr)}${idTag(x.addr)}${me(x.addr)}</td><td class="r num">${x.marketsCreated}</td><td class="r num">${fmtEth(x.creatorVolume, 3)} ETH</td><td class="r num">${fmtEth(x.creatorEarned, 4)} ETH</td></tr>`).join("");
+      const tr = traders.map((x, i) => `<tr><td class="dim num">${i + 1}</td><td>${addrLink(x.addr)}${me(x.addr)}</td><td class="r num">${x.trades}</td><td class="r num">${fmtEth(x.volume, 3)} ETH</td></tr>`).join("");
+      const cr = creators.map((x, i) => `<tr><td class="dim num">${i + 1}</td><td>${addrLink(x.addr)}${me(x.addr)}</td><td class="r num">${x.marketsCreated}</td><td class="r num">${fmtEth(x.creatorVolume, 3)} ETH</td><td class="r num">${fmtEth(x.creatorEarned, 4)} ETH</td></tr>`).join("");
       body = `<div class="two-col">
         <div class="card pad"><h2 class="h">${t("topTraders")}</h2>${tr ? `<div class="scroll-x"><table class="tb"><thead><tr><th>#</th><th>${t("account")}</th><th class="r">${t("trades")}</th><th class="r">${t("volume")}</th></tr></thead><tbody>${tr}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}</div>
         <div class="card pad"><h2 class="h">${t("topCreators")}</h2>${cr ? `<div class="scroll-x"><table class="tb"><thead><tr><th>#</th><th>${t("account")}</th><th class="r">${t("marketsN")}</th><th class="r">${t("volOnMarkets")}</th><th class="r">${t("earned")}</th></tr></thead><tbody>${cr}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}</div>
@@ -1526,10 +1752,12 @@
       const tb = xpTable();
       body = `<p class="sub" style="margin:0 0 18px">${t("ranksSub")}</p><div class="rk-grid">${RANKS.map((r, i) => `<div class="card rk-card${P && P.level - 1 === i ? " cur" : ""}" style="--rk:${r.c}">${rankIcon(i, 54)}<b>${r.n}</b><span class="num">${t("fromXp", { xp: tb[i].toLocaleString("en-US") })}</span><em class="num">${r.x}X</em></div>`).join("")}</div>`;
     } else if (tab === "board") {
-      const rows = (S.lb || []).map((x, i) => `<tr${same(x.addr, S.account) ? ' class="cur"' : ""}><td class="num dim">${i + 1}</td><td><span class="lb-who">${avatar(x.addr, 24)}${addrLink(x.addr)}${idTag(x.addr)}</span></td><td>${rankTag(x.rank)}</td><td class="r num">${RANKS[x.rank].x}X</td><td class="r num">${x.refs}</td><td class="r num"><b>${x.pts.toLocaleString("en-US")}</b></td></tr>`).join("");
+      const rows = (S.lb || []).map((x, i) => `<tr${same(x.addr, S.account) ? ' class="cur"' : ""}><td class="num dim">${i + 1}</td><td><span class="lb-who">${avatar(x.addr, 24)}${addrLink(x.addr)}</span></td><td>${rankTag(x.rank)}</td><td class="r num">${RANKS[x.rank].x}X</td><td class="r num">${x.refs}</td><td class="r num"><b>${x.pts.toLocaleString("en-US")}</b></td></tr>`).join("");
       body = `<p class="sub" style="margin:0 0 18px">${t("lbSub")}</p>${!H.on ? `<p class="soft">${t("rwOff")}</p>` : S.lb == null ? '<div class="skel"></div>' : rows ? `<div class="card scroll-x"><table class="tb lb"><thead><tr><th>#</th><th>${t("account")}</th><th>${t("refRank")}</th><th class="r">${t("multiplier")}</th><th class="r">${t("rwRefStats")}</th><th class="r">${t("pointsLbl")}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}`;
     } else if (!LIVE || !H.on) {
       body = `<div class="empty"><b>${t("rwTitle")}</b>${t("rwOff")}</div>`;
+    } else if (S.account && (!S.loaded || S.hubFor !== S.account)) {
+      body = `<div class="rx-skel"><div class="skel" style="height:190px"></div><div class="skel" style="height:56px"></div><div class="skel" style="height:240px"></div></div>`;
     } else if (!S.account) {
       body = `<div class="empty"><b>${t("rwTitle")}</b>${t("connectToSee")}<br><button class="btn primary" data-act="connect">${t("connectWallet")}</button></div>`;
     } else {
@@ -1550,7 +1778,7 @@
       body = `
         <div class="rx-head">
           <div class="rx-ava">${avatar(S.account, 84)}<span class="rx-rk">${rankIcon(rk, 30)}</span></div>
-          <b class="rx-name">${P && P.name ? esc("@" + P.name) : short(S.account)}${idTag(S.account)}</b>
+          <b class="rx-name">${P && P.name ? esc("@" + P.name) : short(S.account)}</b>
           <h2 class="rx-mult">${t("rxRewards", { x: String(R.x) })}</h2>
           <p class="rx-sub">${rankTag(rk, 13)}<span class="dot">·</span>${I.user}<span class="num">${refs}</span> ${t("rwRefStats").toLowerCase()}</p>
         </div>
@@ -1854,14 +2082,14 @@
     const open = [...document.querySelectorAll("details.faq[open] summary")].map((x) => x.textContent);
     const colScroll = {}; document.querySelectorAll(".col-body").forEach((b) => (colScroll[b.id] = b.scrollTop));
     renderBar(r);
-    const pages = { docs: pageDocs, rewards: pageRewards, home: pageHome, markets: pageMarkets, create: pageCreate, portfolio: pagePortfolio, leaders: pageLeaders, deploy: pageDeploy };
+    const pages = { docs: pageDocs, rewards: pageRewards, home: pageHome, markets: pageMarkets, create: pageCreate, portfolio: pagePortfolio, leaders: pageLeaders, deploy: pageDeploy, wallets: pageWallets };
     $("#app").innerHTML = r.name === "market" ? pageMarket(r.id) : pages[r.name]();
     if (keep) {
       const el = document.getElementById(keep.id);
       if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(keep.s, keep.e); } catch {} }
     }
     for (const [id, top] of Object.entries(colScroll)) { const b = document.getElementById(id); if (b) b.scrollTop = top; }
-    document.documentElement.classList.toggle("board-mode", r.name === "markets");
+    document.documentElement.classList.toggle("board-mode", r.name === "markets" || r.name === "wallets");
     if (open.length) document.querySelectorAll("details.faq").forEach((d) => { if (open.includes(d.querySelector("summary").textContent)) d.open = true; });
     Motion.afterRender(r.name);
     paintStatus();
@@ -1880,7 +2108,7 @@
       window.scrollTo(0, 0);
     }
     render();
-    if (changed && LIVE && S.loaded && (r.name === "market" || r.name === "leaders" || r.name === "rewards" || r.name === "home")) {
+    if (changed && LIVE && S.loaded && (r.name === "market" || r.name === "leaders" || r.name === "rewards" || r.name === "home" || r.name === "wallets")) {
       const before = S.rwAt;
       try { await loadRouteData(r.name !== "rewards"); } catch (e) { console.error(e); }
       if (route().name === r.name && (r.name !== "rewards" || S.rwAt !== before)) render();
@@ -1974,6 +2202,46 @@
       d.busy = false; render();
     },
     tour() { Tour.start(); },
+    async wlcreate() {
+      await Vault.unlock();
+      const f = await Modal.form({ title: "Create a wallet", text: "A new wallet is generated in your browser. Back up its private key: Callit can't recover it.", fields: [{ k: "n", label: "Name", value: "Wallet " + (Vault.list().length + 1) }], ok: "Create" });
+      const a = await Vault.add(f.n.slice(0, 24), ethers.Wallet.createRandom().privateKey);
+      toast("Wallet created · " + short(a)); await loadWalletData(); wlPaint();
+    },
+    async wlimport() {
+      await Vault.unlock();
+      const f = await Modal.form({ title: "Import a wallet", text: "Paste the private key of a wallet you own. It is encrypted and stays in this browser.", fields: [{ k: "n", label: "Name", value: "Wallet " + (Vault.list().length + 1) }, { k: "pk", label: "Private key", type: "password", ph: "0x…", mono: true }], ok: "Import",
+        check: (x) => { try { new ethers.Wallet(x.pk.startsWith("0x") ? x.pk : "0x" + x.pk); return ""; } catch { return "This is not a valid private key."; } } });
+      const a = await Vault.add(f.n.slice(0, 24), f.pk.startsWith("0x") ? f.pk : "0x" + f.pk);
+      toast("Wallet imported · " + short(a)); await loadWalletData(); wlPaint();
+    },
+    async wlname(el) {
+      const f = await Modal.form({ title: "Rename wallet", fields: [{ k: "n", label: "Name", value: Vault.nameOf(el.dataset.v) }], ok: "Save", check: (x) => (x.n ? "" : "Enter a name.") });
+      Vault.update(el.dataset.v, { name: f.n.slice(0, 24) }); render();
+    },
+    async wlkey(el) {
+      const pk = await Vault.key(el.dataset.v);
+      await Modal.form({ title: "Private key · " + Vault.nameOf(el.dataset.v), text: "Anyone with this key controls the wallet and its ETH. Never share it, never paste it on a site you don't trust.",
+        html: `<div class="modal-key num">${esc(pk)}</div><button type="button" class="btn sm" data-copy="${esc(pk)}">Copy key</button>`, ok: "Done", cancel: "" });
+    },
+    wlarchive(el) {
+      const a = el.dataset.v, w = Vault.list().find((x) => same(x.addr, a));
+      if (!w) return;
+      if (!w.archived && same(a, S.account)) return toast("Switch to another wallet before archiving this one.", "", true);
+      Vault.update(a, { archived: !w.archived }); WL.src = WL.src.filter((x) => !same(x, a)); if (same(WL.dst, a)) WL.dst = ""; render();
+    },
+    wlshowarch() { WL.arch = !WL.arch; render(); },
+    wlpick(el) { const a = el.dataset.addr; WL.src = WL.src.some((x) => same(x, a)) ? WL.src.filter((x) => !same(x, a)) : [...WL.src, a]; if (same(WL.dst, a)) WL.dst = ""; render(); },
+    wldst(el) { WL.dst = el.dataset.v; WL.src = WL.src.filter((x) => !same(x, el.dataset.v)); render(); },
+    wlrm(el) { if (el.dataset.zone === "dst") WL.dst = ""; else WL.src = WL.src.filter((x) => !same(x, el.dataset.v)); render(); },
+    wlmax() { WL.max = !WL.max; render(); },
+    async wluse(el) { await useWallet(el.dataset.v); },
+    async wlsend() { await wlTransfer(); },
+    async copyv(el) {
+      try { await navigator.clipboard.writeText(el.dataset.v); } catch {}
+      el.classList.add("done"); setTimeout(() => el.classList.remove("done"), 1200);
+      toast(t("copied") + " · " + (el.dataset.v.length > 20 ? short(el.dataset.v) : el.dataset.v));
+    },
     pmenu() { S.ui.menu = !S.ui.menu; S.ui.notif = false; renderBar(route()); },
     pmclose() { S.ui.menu = false; S.ui.notif = false; renderBar(route()); },
     pmtheme() { actions.theme(); renderBar(route()); },
@@ -2023,11 +2291,28 @@
     const fn = actions[el.dataset.act];
     if (!fn) return;
     if (el.tagName !== "A") ev.preventDefault();
-    Promise.resolve(fn(el)).catch((e) => { console.error(e); toast(errText(e), "", true); });
+    Promise.resolve(fn(el)).catch((e) => { if (e && e.message === "cancelled") return; console.error(e); toast(errText(e), "", true); });
+  });
+  document.addEventListener("dragstart", (ev) => { const r = ev.target.closest && ev.target.closest(".wl-row"); if (r) { ev.dataTransfer.setData("text/plain", r.dataset.addr); ev.dataTransfer.effectAllowed = "copy"; } });
+  document.addEventListener("dragover", (ev) => { const z = ev.target.closest && ev.target.closest(".wl-zone"); if (z) { ev.preventDefault(); document.querySelectorAll(".wl-zone.over").forEach((x) => x !== z && x.classList.remove("over")); z.classList.add("over"); } });
+  document.addEventListener("dragleave", (ev) => { const z = ev.target.closest && ev.target.closest(".wl-zone"); if (z && !z.contains(ev.relatedTarget)) z.classList.remove("over"); });
+  document.addEventListener("drop", (ev) => {
+    const z = ev.target.closest && ev.target.closest(".wl-zone"); if (!z) return;
+    ev.preventDefault(); const a = ev.dataTransfer.getData("text/plain"); if (!isAddr(a)) return;
+    if (z.dataset.zone === "dst") { WL.dst = a; WL.src = WL.src.filter((x) => !same(x, a)); }
+    else if (!WL.src.some((x) => same(x, a))) { WL.src.push(a); if (same(WL.dst, a)) WL.dst = ""; }
+    render();
   });
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.ui.menu) { S.ui.menu = false; renderBar(route()); } });
   document.addEventListener("input", (ev) => {
     const el = ev.target;
+    if (el.dataset.wl) {
+      WL[el.dataset.wl] = el.value;
+      const b = document.querySelector('[data-act="wlsend"]');
+      if (el.dataset.wl === "q") render();
+      else if (b) { const dst = WL.dst || (isAddr(WL.dstIn.trim()) ? WL.dstIn.trim() : ""); b.disabled = WL.busy || !WL.src.filter((a) => !dst || !same(a, dst)).length || !dst || (!WL.max && !(Number(WL.amt) > 0)); }
+      return;
+    }
     const sum = () => { const m = marketById(route().id), box = $("#sum"); if (m && box) box.innerHTML = tradeSummary(m); };
     if (el.dataset.in === "amount") { S.ui.amount = el.value; S.ui.err = ""; sum(); }
     else if (el.dataset.in === "take") { S.ui.take = el.value; sum(); }
@@ -2087,14 +2372,21 @@
   }, true);
   window.addEventListener("hashchange", onRoute);
   if (window.ethereum && window.ethereum.on) {
-    window.ethereum.on("accountsChanged", (a) => { if (!a.length) disconnect(); else if (S.account) { S.account = ethers.getAddress(a[0]); refresh(); } });
+    window.ethereum.on("accountsChanged", (a) => {
+      if (!a.length) { S.ext = null; if (!S.active) disconnect(); else render(); return; }
+      if (!S.ext) return;
+      S.ext = ethers.getAddress(a[0]); if (!S.active) S.account = S.ext; refresh();
+    });
     window.ethereum.on("chainChanged", () => refresh());
   }
 
   // ═════════════════════════════ boot ═════════════════════════════
   (async () => {
+    const act = LS.get("callit.active");
+    if (act && Vault.isMine(act)) S.active = act;
+    if (LIVE && LS.get("grillzv.connected")) { try { S.ext = await Wallet.silent(); } catch {} }
+    S.account = S.active || S.ext || null;
     onRoute();
-    if (LIVE && LS.get("grillzv.connected")) { try { S.account = await Wallet.silent(); } catch {} }
     await refresh();
     setInterval(() => { if (!document.hidden && !S.busy) refresh(); }, 15000);
     setInterval(pollLive, 5000);
