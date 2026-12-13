@@ -21,7 +21,7 @@
   const LOCAL_ADDR = LS.get("grillzv.contract." + CHAIN_ID) || "";
   const ADDRESS = isAddr(CONFIG_ADDR) ? CONFIG_ADDR : isAddr(LOCAL_ADDR) ? LOCAL_ADDR : "";
   const LIVE = !!ADDRESS; // false until a contract address is configured
-  const HUB_ABI = window.ENRORAX_HUB_ABI, HUB_BYTECODE = window.ENRORAX_HUB_BYTECODE;
+  const HUB_ABI = window.CALLIT_HUB_ABI, HUB_BYTECODE = window.CALLIT_HUB_BYTECODE;
   const CONFIG_HUB = (CFG.hub || {})[CHAIN_ID] || "";
   const LOCAL_HUB = LS.get("callit.hub." + CHAIN_ID) || "";
   const HUB = LIVE ? (isAddr(CONFIG_HUB) ? CONFIG_HUB : isAddr(LOCAL_HUB) ? LOCAL_HUB : "") : "";
