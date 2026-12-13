@@ -2,6 +2,7 @@
 // Nothing here costs gas: users prove who they are by signing a message with their wallet.
 // Storage: Upstash Redis connected to the Vercel project (KV_REST_API_URL / KV_REST_API_TOKEN).
 const { verifyMessage, sha256, toUtf8Bytes, isAddress } = require("ethers");
+const crypto = require("crypto");
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "";
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "";
@@ -17,8 +18,18 @@ const toObj = (arr) => { const o = {}; for (let i = 0; i + 1 < (arr || []).lengt
 const pub = (a, o) => ({ addr: a, name: o.name || "", referrer: o.ref || "", refs: Number(o.refs || 0), bonus: Number(o.bonus || 0), boost: Number(o.boost || 0), pv: o.pv || "", joined: Number(o.joined || 0) });
 const lower = (a) => String(a || "").toLowerCase();
 
+// One free signature opens a 30-day session for that wallet, so later profile edits need no wallet pop-up.
+const SECRET = () => crypto.createHash("sha256").update("quorum-session:" + TOKEN).digest();
+const mkToken = (addr) => { const exp = Math.floor(Date.now() / 1000) + 30 * 86400, body = addr + "." + exp; return body + "." + crypto.createHmac("sha256", SECRET()).update(body).digest("hex"); };
+function readToken(tok) {
+  const [addr, exp, mac] = String(tok || "").split(".");
+  if (!addr || !exp || !mac || Number(exp) < Date.now() / 1000) return "";
+  const good = crypto.createHmac("sha256", SECRET()).update(addr + "." + exp).digest("hex");
+  return mac.length === good.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(good)) ? addr : "";
+}
 function signer(body, prefix) {
   const { data, ts, sig } = body || {};
+  if (body && body.token) { const who = readToken(body.token); if (!who) throw new Error("session expired"); return { who, d: JSON.parse(data) }; }
   if (typeof data !== "string" || !sig || !ts) throw new Error("bad request");
   if (Math.abs(Date.now() / 1000 - Number(ts)) > 600) throw new Error("This signature has expired. Try again.");
   const msg = `${prefix}\nTime: ${ts}\nData: ${sha256(toUtf8Bytes(data))}`;
@@ -69,6 +80,12 @@ module.exports = async (req, res) => {
     }
     if (req.method !== "POST") return res.status(405).end();
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+    if (op === "login") {
+      const { ts, sig } = body || {};
+      if (!sig || Math.abs(Date.now() / 1000 - Number(ts)) > 600) throw new Error("This signature has expired. Try again.");
+      const who = verifyMessage(`Quorum: sign in (free, no transaction)\nTime: ${ts}`, sig).toLowerCase();
+      return res.json({ token: mkToken(who), addr: who });
+    }
     if (op === "set") {
       const { who, d } = signer(body, "Quorum: update my profile");
       const addr = who, [raw] = await redis([["HGETALL", "p:" + addr]]), cur = toObj(raw), cmds = [["SADD", "all", addr]];

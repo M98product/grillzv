@@ -310,7 +310,7 @@
   };
   const txUrl = (h) => (CHAIN.explorer && h ? CHAIN.explorer + "/tx/" + h : "");
   const addrUrl = (a) => (CHAIN.explorer ? CHAIN.explorer + "/address/" + a : "");
-  const addrLink = (a) => `<a class="lnk num" ${CHAIN.explorer ? `href="${esc(addrUrl(a))}" target="_blank" rel="noopener"` : ""}>${who(a)}</a>`;
+  const addrLink = (a) => `<a class="lnk num" href="#/tracker/${a}" title="Wallet profile">${who(a)}</a>${trackBtn(a)}`;
 
   // ═════════════════════════════ market maker math (mirrors the contract) ═════════════════════════════
   function sqrtUp(x) {
@@ -870,10 +870,11 @@
     SP.trades = lists.flat().sort((a, b) => a.time - b.time); SP.claims = claims; SP.for = who; SP.at = Date.now();
   }
   // per market: bought, sold, realized and remaining cost, using average cost per side
-  function spotBook() {
+  function spotBook(T) {
+    T = T || { trades: SP.trades, claims: SP.claims, positions: S.positions, who: S.account };
     const book = new Map(), realizedPts = [];
     const get = (id) => { if (!book.has(id)) book.set(id, { id, bought: 0, sold: 0, claimed: 0, realized: 0, cost: { yes: 0, no: 0 }, sh: { yes: 0, no: 0 }, first: 0, last: 0, buys: 0, sells: 0 }); return book.get(id); };
-    for (const x of SP.trades) {
+    for (const x of T.trades) {
       const b = get(x.marketId), side = x.isYes ? "yes" : "no", eth = toE(x.eth), sh = toE(x.shares);
       if (!b.first) b.first = x.time; b.last = x.time;
       if (x.isBuy) { b.bought += eth; b.cost[side] += eth; b.sh[side] += sh; b.buys++; }
@@ -883,7 +884,7 @@
         realizedPts.push({ time: x.time, v: r });
       }
     }
-    for (const c of SP.claims) {
+    for (const c of T.claims) {
       const b = get(c.marketId), eth = toE(c.eth), cost = b.cost.yes + b.cost.no, r = eth - cost;
       b.claimed += eth; b.realized += r; b.cost = { yes: 0, no: 0 }; b.last = Math.max(b.last, c.time);
       realizedPts.push({ time: c.time, v: r });
@@ -891,8 +892,8 @@
     const rows = [];
     for (const b of book.values()) {
       const m = marketById(b.id); if (!m) continue;
-      const pos = S.positions.get(b.id) || { yes: 0n, no: 0n };
-      const value = toE(m.outcome === 0 ? positionValue(m, pos) : claimableOf(m, pos, S.account));
+      const pos = T.positions.get(b.id) || { yes: 0n, no: 0n };
+      const value = toE(m.outcome === 0 ? positionValue(m, pos) : claimableOf(m, pos, T.who));
       const left = b.cost.yes + b.cost.no;
       const unreal = (pos.yes > 0n || pos.no > 0n) ? value - left : 0;
       const pnl = b.realized + unreal, pctv = b.bought > 0 ? (pnl / b.bought) * 100 : 0;
@@ -1022,13 +1023,14 @@
   const CAL_IC = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.500h12M5.500 1.500v3M10.500 1.500v3"/></svg>`;
   const dayKey = (ts) => { const d = new Date(ts * 1000); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
   const fmtDay = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
-  function calendarHtml(realizedPts) {
-    const now = new Date(), base = new Date(now.getFullYear(), now.getMonth() + (SP.month || 0), 1);
+  function calendarHtml(realizedPts, C, tag) {
+    C = C || SP; tag = tag || "";
+    const now = new Date(), base = new Date(now.getFullYear(), now.getMonth() + (C.month || 0), 1);
     const y = base.getFullYear(), mo = base.getMonth(), days = new Date(y, mo + 1, 0).getDate(), lead = (base.getDay() + 6) % 7;
     const per = new Map();
     const cell = (k) => { if (!per.has(k)) per.set(k, { n: 0, pnl: 0, vol: 0 }); return per.get(k); };
-    for (const x of SP.trades) { const c = cell(dayKey(x.time)); c.n++; c.vol += toE(x.eth); }
-    for (const c of SP.claims) cell(dayKey(c.time)).n++;
+    for (const x of C.trades) { const c = cell(dayKey(x.time)); c.n++; c.vol += toE(x.eth); }
+    for (const c of C.claims) cell(dayKey(c.time)).n++;
     for (const p of realizedPts) cell(dayKey(p.time)).pnl += p.v;
     let monthN = 0, monthPnl = 0, cells = "";
     for (let i = 0; i < lead; i++) cells += `<i class="cal-pad"></i>`;
@@ -1037,12 +1039,12 @@
       const k = `${y}-${String(mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`, c = per.get(k);
       if (c) { monthN += c.n; monthPnl += c.pnl; }
       const cls = c ? (c.pnl > 1e-12 ? "win" : c.pnl < -1e-12 ? "loss" : "flat") : "";
-      cells += `<button class="cal-d ${cls}${k === today ? " today" : ""}${SP.day === k ? " sel" : ""}" data-act="spday" data-v="${c ? k : ""}" ${c ? "" : "disabled"} title="${c ? `${c.n} trade${c.n === 1 ? "" : "s"} · volume ${money(c.vol)} · realized ${signed(c.pnl)}` : ""}">
+      cells += `<button class="cal-d ${cls}${k === today ? " today" : ""}${C.day === k ? " sel" : ""}" data-act="spday" data-t="${tag}" data-v="${c ? k : ""}" ${c ? "" : "disabled"} title="${c ? `${c.n} trade${c.n === 1 ? "" : "s"} · volume ${money(c.vol)} · realized ${signed(c.pnl)}` : ""}">
         <span>${d}</span>${c ? `<b class="num">${c.n}</b>${Math.abs(c.pnl) > 1e-12 ? `<em class="num">${signed(c.pnl)}</em>` : ""}` : ""}</button>`;
     }
     const title = base.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
     return `<div class="cal">
-      <div class="cal-h"><button class="sp-ib" data-act="spmonth" data-v="-1" title="Previous month">‹</button><b>${title}</b><button class="sp-ib" data-act="spmonth" data-v="1" ${(SP.month || 0) >= 0 ? "disabled" : ""} title="Next month">›</button><span class="sp">&nbsp;</span><span class="dim num">${monthN} trade${monthN === 1 ? "" : "s"}</span><span class="num ${pnlCls(monthPnl)}">${signed(monthPnl)}</span></div>
+      <div class="cal-h"><button class="sp-ib" data-act="spmonth" data-t="${tag}" data-v="-1" title="Previous month">‹</button><b>${title}</b><button class="sp-ib" data-act="spmonth" data-t="${tag}" data-v="1" ${(C.month || 0) >= 0 ? "disabled" : ""} title="Next month">›</button><span class="sp">&nbsp;</span><span class="dim num">${monthN} trade${monthN === 1 ? "" : "s"}</span><span class="num ${pnlCls(monthPnl)}">${signed(monthPnl)}</span></div>
       <div class="cal-w">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w) => `<i>${w}</i>`).join("")}</div>
       <div class="cal-g">${cells}</div>
     </div>`;
@@ -1139,6 +1141,125 @@
       ${isOwner() && !isAdmin() ? adminMarketsHtml() : ""}`;
   }
 
+  // ═════════════════════════════ wallet tracker ═════════════════════════════
+  // Tracked wallets are kept in this browser. Their trades are read from the public chain.
+  const TK = (() => { let v = {}; try { v = JSON.parse(LS.get("quorum.track")) || {}; } catch {} return { list: v.list || [], notify: v.notify !== false, seen: v.seen || 0, sel: "", tab: "trades", month: 0, day: "", all: null, at: 0, det: new Map(), unread: v.unread || 0, add: "" }; })();
+  const tkSave = () => LS.set("quorum.track", JSON.stringify({ list: TK.list, notify: TK.notify, seen: TK.seen, unread: TK.unread }));
+  const tkHas = (a) => TK.list.some((w) => same(w.addr, a));
+  const tkLabel = (a) => { const w = TK.list.find((x) => same(x.addr, a)); return (w && w.label) || who(a); };
+  const TRACK_IC = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round"><circle cx="8" cy="8" r="6.300"/><circle cx="8" cy="8" r="2.300"/><path d="M8 .500v2.200M8 13.300v2.200M.500 8h2.200M13.300 8h2.200"/></svg>`;
+  const BELL_IC = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.500"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.200 1.500H2.800z"/><path d="M6.500 14a1.600 1.600 0 0 0 3 0"/></svg>`;
+  const trackBtn = (a) => (a ? `<button class="tk-b${tkHas(a) ? " on" : ""}" data-act="tktoggle" data-v="${a}" title="${tkHas(a) ? "Tracked: click to stop" : "Track this wallet"}">${TRACK_IC}</button>` : "");
+  const walletLink = (a) => `<a class="lnk num" href="#/tracker/${a}" title="Open wallet profile">${who(a)}</a>`;
+  async function loadTracker(force) {
+    if (!LIVE || !S.loaded) return;
+    if (force || !TK.all || Date.now() - TK.at > 14000) {
+      const ms = S.markets.filter((m) => m.tradeCount > 0);
+      try { TK.all = (await Promise.all(ms.map((m) => api.loadTrades(m.id, m.tradeCount).then((xs) => xs.map((x) => ({ ...x, marketId: m.id })))))).flat().sort((a, b) => a.time - b.time); TK.at = Date.now(); TK.err = false; }
+      catch (e) { console.error(e); if (!TK.all) { TK.all = []; TK.err = true; } }
+    }
+    const want = [...new Set([...TK.list.map((w) => w.addr), ...(TK.sel ? [TK.sel] : [])])];
+    await Hub.names(want).catch(() => {});
+    if (TK.sel) {
+      const a = TK.sel, d = TK.det.get(a.toLowerCase());
+      if (force || !d || Date.now() - d.at > 20000) {
+        try {
+          const c = new ethers.Contract(ADDRESS, ABI, netProvider);
+          const [acc, bal, logs] = await Promise.all([api.loadAccount(a, S.markets.length), netProvider.getBalance(a), scanLogs(c, c.filters.Claimed(null, a)).catch(() => [])]);
+          const claims = await Promise.all(logs.map(async (l) => { const b = await netProvider.getBlock(l.blockNumber); return { marketId: Number(l.args[0]), eth: l.args[2], time: b ? b.timestamp : 0, hash: l.transactionHash }; }));
+          TK.det.set(a.toLowerCase(), { positions: acc.positions, bal, claims, rec: acc.rec, at: Date.now() });
+        } catch (e) { console.error(e); if (!d) TK.det.set(a.toLowerCase(), { positions: new Map(), bal: null, claims: [], rec: null, at: Date.now(), err: true }); }
+      }
+    }
+  }
+  // new trades by tracked wallets → toast, browser notification, badge
+  function tkCheck(feed) {
+    if (!TK.list.length || !feed || !feed.length) return;
+    const fresh = feed.filter((f) => f.time > TK.seen && tkHas(f.trader) && !same(f.trader, S.account)).sort((a, b) => a.time - b.time);
+    const newest = Math.max(TK.seen, ...feed.map((f) => f.time));
+    if (!TK.seen) { TK.seen = newest; tkSave(); return; }
+    if (fresh.length) {
+      TK.unread += fresh.length;
+      if (TK.notify) for (const f of fresh.filter((x) => { const w = TK.list.find((y) => same(y.addr, x.trader)); return !(w && w.mute); }).slice(-3)) {
+        const m = marketById(f.marketId), txt = `${tkLabel(f.trader)} ${f.isBuy ? "bought" : "sold"} ${f.isYes ? "Yes" : "No"} · ${fmtEth(f.eth, 4)} ETH${m ? " · " + m.question : ""}`;
+        toast(txt, "", !f.isBuy);
+        try { if (window.Notification && Notification.permission === "granted" && document.hidden) new Notification("Quorum tracker", { body: txt, icon: "/icon-192.png" }); } catch {}
+      }
+      TK.at = 0;
+      if (route().name === "tracker") loadTracker(true).then(render); else renderBar(route());
+    }
+    if (newest !== TK.seen) { TK.seen = newest; tkSave(); }
+  }
+  const tkTrades = (a) => (TK.all || []).filter((x) => same(x.trader, a));
+  function tkStats(a) {
+    const trades = tkTrades(a), d = TK.det.get(a.toLowerCase());
+    const T = { trades, claims: d ? d.claims : [], positions: d ? d.positions : new Map(), who: a };
+    const book = spotBook(T), vol = trades.reduce((s, x) => s + toE(x.eth), 0);
+    const realized = book.realizedPts.reduce((s, p) => s + p.v, 0), unreal = book.rows.filter((r) => r.open).reduce((s, r) => s + r.unreal, 0);
+    return { T, book, trades, vol, realized, unreal, d };
+  }
+  function tkTradeRows(list, withWho) {
+    return list.map((x) => { const m = marketById(x.marketId); if (!m) return ""; return `<tr class="${x.isBuy ? "buy" : "sell"}">
+      ${withWho ? `<td><span class="lb-who">${avatar(x.trader, 22)}<a class="lnk" href="#/tracker/${x.trader}">${esc(tkLabel(x.trader))}</a></span></td>` : ""}
+      <td><b class="${x.isBuy ? "up" : "down"}">${x.isBuy ? "Buy" : "Sell"}</b></td>
+      <td><span class="tag ${x.isYes ? "yes" : "no"}">${x.isYes ? "Yes" : "No"}</span></td>
+      <td><a class="sp-mk" href="#/market/${m.id}">${thumb(m, "sp-th")}<span><b>${esc(m.question)}</b></span></a></td>
+      <td class="r num ${x.isBuy ? "up" : "down"}">${x.isBuy ? "-" : "+"}${fmtEth(x.eth, 4)} ETH</td>
+      <td class="r num">${pct(x.isYes ? x.priceYes : WAD - x.priceYes)}</td>
+      <td class="r num dim">${ago(x.time)}</td></tr>`; }).join("");
+  }
+  function tkDetailHtml() {
+    const a = TK.sel, s = tkStats(a), tracked = tkHas(a), w = TK.list.find((x) => same(x.addr, a));
+    const created = S.markets.filter((m) => same(m.creator, a)).reverse();
+    const open = s.book.rows.filter((r) => r.open);
+    const tabs = [["trades", "Trades", s.trades.length], ["positions", "Positions", open.length], ["questions", "Questions", created.length], ["calendar", "PnL calendar", ""]].map(([k, l, n]) => `<button data-act="tktab" data-v="${k}" aria-pressed="${TK.tab === k}">${l}${n !== "" ? `<i class="num">${n}</i>` : ""}</button>`).join("");
+    let body;
+    if (TK.tab === "positions") body = open.length ? `<table class="tb sp-tb"><thead><tr><th>Market</th><th>Holding</th><th class="r">Bought</th><th class="r">Value</th><th class="r">PnL</th></tr></thead><tbody>${open.map((r) => `<tr><td><a class="sp-mk" href="#/market/${r.id}">${thumb(r.m, "sp-th")}<span><b>${esc(r.m.question)}</b></span></a></td><td class="num">${r.pos.yes > 0n ? `<span class="tag yes">Yes</span> ${fmtShares(r.pos.yes)} ` : ""}${r.pos.no > 0n ? `<span class="tag no">No</span> ${fmtShares(r.pos.no)}` : ""}</td><td class="r num">${money(r.bought)}</td><td class="r num">${money(r.value)}</td><td class="r num ${pnlCls(r.pnl)}">${signed(r.pnl)}</td></tr>`).join("")}</tbody></table>` : `<p class="sp-none">${s.d ? "No open positions." : "Loading…"}</p>`;
+    else if (TK.tab === "questions") body = created.length ? `<table class="tb sp-tb"><thead><tr><th>Question</th><th class="r">Yes</th><th class="r">Stake</th><th class="r">Volume</th><th>Status</th></tr></thead><tbody>${created.map((m) => `<tr><td><a class="sp-mk" href="#/market/${m.id}">${thumb(m, "sp-th")}<span><b>${esc(m.question)}</b></span></a></td><td class="r num">${pct(m.priceYes)}</td><td class="r num">${fmtEth(m.liquidity, 3)} ETH</td><td class="r num">${fmtEth(m.volume, 3)} ETH</td><td>${statusTag(m) || `<span class="tag">${t("open")}</span>`}</td></tr>`).join("")}</tbody></table>` : `<p class="sp-none">This wallet has not opened a question.</p>`;
+    else if (TK.tab === "calendar") body = `<div class="tk-cal">${calendarHtml(s.book.realizedPts, { trades: s.trades, claims: s.T.claims, month: TK.month, day: TK.day }, "tk")}${TK.day ? `<table class="tb sp-tb"><tbody>${tkTradeRows(s.trades.filter((x) => dayKey(x.time) === TK.day).reverse(), false)}</tbody></table>` : ""}</div>`;
+    else body = s.trades.length ? `<table class="tb sp-tb tk-tb"><thead><tr><th>Type</th><th>Side</th><th>Market</th><th class="r">Amount</th><th class="r">Price</th><th class="r">When</th></tr></thead><tbody>${tkTradeRows([...s.trades].reverse().slice(0, 200), false)}</tbody></table>` : `<p class="sp-none">${TK.all ? "No trades yet." : "Loading…"}</p>`;
+    return `<div class="tk-det">
+      <header class="tk-head">${avatar(a, 48)}<div><b>${esc(tkLabel(a))}</b><div class="ad-notches">${notch("Address", short(a), "copyv", a, t("copy"))}${CHAIN.explorer ? `<a class="sp-ib" href="${esc(addrUrl(a))}" target="_blank" rel="noopener" title="Explorer">${CUBE_IC}</a>` : ""}</div></div><span class="sp"></span>
+        ${tracked ? `<button class="btn sm" data-act="tkrename" data-v="${a}">Rename</button><button class="btn sm${w.mute ? "" : " on"}" data-act="tkmute" data-v="${a}" title="Alerts for this wallet">${BELL_IC} ${w.mute ? "Alerts off" : "Alerts on"}</button><button class="btn sm" data-act="tktoggle" data-v="${a}">Untrack</button>` : `<button class="btn primary sm" data-act="tktoggle" data-v="${a}">${TRACK_IC} Track wallet</button>`}
+        <button class="btn sm" data-act="tkclose">Close</button></header>
+      <div class="tk-stats">
+        <div><span>Realized PnL</span><b class="num ${pnlCls(s.realized)}">${signed(s.realized)}</b></div>
+        <div><span>Unrealized</span><b class="num ${pnlCls(s.unreal)}">${s.d ? signed(s.unreal) : "…"}</b></div>
+        <div><span>Volume</span><b class="num">${money(s.vol)}</b></div>
+        <div><span>Trades</span><b class="num"><span class="up">${s.trades.filter((x) => x.isBuy).length}</span> / <span class="down">${s.trades.filter((x) => !x.isBuy).length}</span></b></div>
+        <div><span>Questions opened</span><b class="num">${created.length}</b></div>
+        <div><span>Balance</span><b class="num">${s.d && s.d.bal != null ? fmtEth(s.d.bal, 4) + " ETH" : "…"}</b></div>
+      </div>
+      <nav class="ad-tabs tk-tabs">${tabs}</nav>
+      <div class="tk-body">${body}</div></div>`;
+  }
+  function pageTracker() {
+    if (!LIVE) return gate("Tracker");
+    const rows = TK.list.map((w) => { const s = TK.all ? tkStats(w.addr) : null, last = s && s.trades.length ? s.trades[s.trades.length - 1] : null;
+      return `<div class="tk-w${same(w.addr, TK.sel) ? " sel" : ""}" data-act="tkpick" data-v="${w.addr}">${avatar(w.addr, 30)}<div><b>${esc(tkLabel(w.addr))}</b><i class="num">${short(w.addr)}${last ? " · " + ago(last.time) : ""}</i></div>
+        <span class="r"><b class="num ${s ? pnlCls(s.realized) : ""}">${s ? signed(s.realized) : "…"}</b><i class="num">${s ? s.trades.length + " trades" : ""}</i></span></div>`; }).join("");
+    const feed = (TK.all || []).filter((x) => tkHas(x.trader)).reverse().slice(0, 150);
+    const perm = window.Notification ? Notification.permission : "unsupported";
+    const right = TK.sel ? tkDetailHtml() : `<div class="tk-feed"><header class="tk-fh"><b>Live trades from tracked wallets</b><span class="sb-st"><i></i>LIVE</span><span class="sp"></span><span class="dim num">${feed.length} trades</span></header>
+        <div class="tk-body">${!TK.list.length ? `<div class="tk-empty">${TRACK_IC}<b>Track a wallet to follow its trades</b><p>Paste an address on the left, or press the target icon next to any trader on a market page or in the leaderboard.</p></div>`
+          : feed.length ? `<table class="tb sp-tb tk-tb"><thead><tr><th>Wallet</th><th>Type</th><th>Side</th><th>Market</th><th class="r">Amount</th><th class="r">Price</th><th class="r">When</th></tr></thead><tbody>${tkTradeRows(feed, true)}</tbody></table>` : `<p class="sp-none">${TK.all ? "No trades from your tracked wallets yet. New ones appear here by themselves." : "Loading…"}</p>`}</div></div>`;
+    TK.unread = 0;
+    return `<div class="tk-page">
+      <section class="tk-left">
+        <header class="tk-lh"><b>Tracked wallets</b><span class="num dim">${TK.list.length}</span><span class="sp"></span>
+          <button class="btn sm${TK.notify ? " on" : ""}" data-act="tknotify" title="Alerts when a tracked wallet trades">${BELL_IC} ${TK.notify ? "Alerts on" : "Alerts off"}</button></header>
+        <form class="tk-add" data-adf="tkadd"><input name="v" id="tk-add" class="num" placeholder="Paste a wallet address (0x…) or @username" autocomplete="off"><button class="btn primary sm">Track</button></form>
+        ${TK.notify && perm === "default" ? `<button class="tk-perm" data-act="tkperm">${BELL_IC} Also notify me when this tab is in the background</button>` : ""}
+        <div class="tk-list">${rows || `<p class="wl-none">No wallet tracked yet.</p>`}</div>
+      </section>
+      <section class="tk-right">${right}</section></div>`;
+  }
+  function tkToggle(a, label) {
+    if (tkHas(a)) { TK.list = TK.list.filter((w) => !same(w.addr, a)); toast("Stopped tracking " + who(a)); }
+    else { TK.list.unshift({ addr: ethers.getAddress(a), label: label || "", mute: false }); toast("Tracking " + who(a)); if (!TK.seen) TK.seen = S.feed && S.feed.length ? Math.max(...S.feed.map((f) => f.time)) : 0; }
+    tkSave(); TK.at = 0;
+  }
+
   // ═════════════════════════════ chain backend ═════════════════════════════
   function chainBackend() {
     const provider = new ethers.JsonRpcProvider(CHAIN.rpc, CHAIN_ID, { staticNetwork: true });
@@ -1228,12 +1349,26 @@
       for (let i = 0; i < need.length; i += 100) { const j = await api("op=get&a=" + need.slice(i, i + 100).join(",")); (j.profiles || []).forEach((p) => cache.set(p.addr, p)); }
       return list.map((a) => cache.get(a) || { addr: a, name: "", referrer: "", refs: 0, bonus: 0, boost: 0, pv: "" });
     }
+    // one free signature per wallet opens a 30-day session; after that, saving needs no wallet window at all
+    async function session(fresh) {
+      const me = S.account.toLowerCase(), key = "quorum.session." + me;
+      if (!fresh) { const tok = LS.get(key); if (tok && Number(tok.split(".")[1]) > Date.now() / 1000 + 60) return tok; }
+      const signer = await Wallet.signer(), ts = Math.floor(Date.now() / 1000);
+      const sig = await signer.signMessage(`Quorum: sign in (free, no transaction)\nTime: ${ts}`);
+      const r = await fetch("/api/q", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "login", ts, sig }) });
+      const j = await r.json().catch(() => ({})); if (!j.token || j.addr !== me) throw new Error(j.error || "Sign-in failed.");
+      LS.set(key, j.token); return j.token;
+    }
     async function post(op, prefix, data) {
-      const signer = await Wallet.signer(), ts = Math.floor(Date.now() / 1000), body = JSON.stringify(data);
-      const sig = await signer.signMessage(`${prefix}\nTime: ${ts}\nData: ${ethers.sha256(ethers.toUtf8Bytes(body))}`);
-      const r = await fetch("/api/q", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op, data: body, ts, sig }) });
-      const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || "The site could not save this.");
-      return { hash: "" };
+      const body = JSON.stringify(data);
+      for (const fresh of [false, true]) {
+        const token = await session(fresh);
+        const r = await fetch("/api/q", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op, data: body, token }) });
+        const j = await r.json().catch(() => ({}));
+        if (j.error === "session expired" && !fresh) continue;
+        if (!r.ok || j.error) throw new Error(j.error || "The site could not save this.");
+        return { hash: "" };
+      }
     }
     const hub = {
       owner: async () => ethers.getAddress(st.admin),
@@ -1450,6 +1585,8 @@
       if (m && hubRead) await Hub.names([m.creator, ...(S.trades[m.id] || []).slice(-30).map((x) => x.trader), ...(S.takes[m.id] || []).map((x) => x.author)]);
     } else if (r.name === "portfolio") {
       await Promise.all([S.pfTab === "wallets" && (force || Date.now() - WL.at > 14000) ? loadWalletData() : null, loadSpot(force)]);
+    } else if (r.name === "tracker") {
+      await loadTracker(force);
     } else if (r.name === "admin" && isAdmin()) {
       await loadAdmin(force);
     } else if (r.name === "rewards" && hubRead) {
@@ -1524,7 +1661,7 @@
       const cutoff = nowS() - DAY, heat = new Map();
       for (const f of feed) if (f.time >= cutoff) heat.set(f.marketId, (heat.get(f.marketId) || 0n) + f.eth);
       S.heat = heat;
-      S.nActive = activeCount(feed);
+      S.nActive = activeCount(feed); tkCheck(feed);
       if (!refresh._first) { refresh._first = 1; render(); }
       const who = S.account;
       await Promise.all([
@@ -1652,6 +1789,7 @@
     if (a === "markets") return { name: "markets" };
     if (a === "market" && /^\d+$/.test(b || "")) return { name: "market", id: Number(b) };
     if (a === "launch") return { name: "deploy" };
+    if (a === "tracker") return { name: "tracker", addr: isAddr(b) ? ethers.getAddress(b.toLowerCase()) : "" };
     if (a === "create" || a === "portfolio" || a === "deploy" || a === "leaders" || a === "docs" || a === "rewards" || a === "admin") return { name: a };
     return { name: "home" };
   }
@@ -1704,7 +1842,7 @@
   function renderBar(r) {
     const cur = (n) => (r.name === n || (n === "markets" && r.name === "market") ? ' aria-current="page"' : "");
     const tab = (h, n, label) => `<a href="#/${h}"${cur(n)}>${label}</a>`;
-    const links = tab("markets", "markets", t("navBoard")) + tab("create", "create", t("navAsk")) + tab("leaders", "leaders", t("navTop")) + tab("portfolio", "portfolio", t("navMe")) + (isAdmin() ? tab("admin", "admin", "Admin") : "") + tab("rewards", "rewards", t("navRewards"));
+    const links = tab("markets", "markets", t("navBoard")) + tab("create", "create", t("navAsk")) + tab("leaders", "leaders", t("navTop")) + `<a href="#/tracker"${cur("tracker")}>Tracker${TK.unread && r.name !== "tracker" ? `<i class="nav-n num">${TK.unread > 99 ? "99+" : TK.unread}</i>` : ""}</a>` + tab("portfolio", "portfolio", t("navMe")) + (isAdmin() ? tab("admin", "admin", "Admin") : "") + tab("rewards", "rewards", t("navRewards"));
     const chip = LIVE ? `<span class="net-chip"><i></i>${esc(CHAIN.name)}</span>` : `<span class="net-chip off"><i></i>${t("preLaunch")}</span>`;
     let right;
     if (r.name === "home") right = `<a class="pill" href="#/markets">${t("openApp")}</a>`;
@@ -1822,6 +1960,7 @@
       S.info = { ...S.info, accountCount: info.accountCount, totalTrades: info.totalTrades, totalVolume: info.totalVolume };
       if (moved && !S.busy && (route().name === "market" || route().name === "markets")) return refresh();
       S.nActive = activeCount(feed);
+      S.feed = feed; tkCheck(feed);
     } catch {}
     refreshNet();
   }
@@ -2780,7 +2919,7 @@
     document.querySelectorAll("#app input, #app textarea, #app select").forEach((el) => { const k = fieldKey(el); if (!k || el.type === "file") return; const def = el.tagName === "SELECT" ? [...el.options].find((o) => o.defaultSelected)?.value ?? "" : el.defaultValue; if (el.value !== def) typed.set(k, [el.value, def]); });
     const scrolls = [...document.querySelectorAll(".sp-scroll, .ad-rows, .ad-right, .wl-rows")].map((e) => [e.className, e.scrollTop]);
     renderBar(r);
-    const pages = { docs: pageDocs, rewards: pageRewards, home: pageHome, markets: pageMarkets, create: pageCreate, portfolio: pagePortfolio, leaders: pageLeaders, deploy: pageDeploy, admin: pageAdmin };
+    const pages = { docs: pageDocs, rewards: pageRewards, home: pageHome, markets: pageMarkets, create: pageCreate, portfolio: pagePortfolio, leaders: pageLeaders, deploy: pageDeploy, admin: pageAdmin, tracker: pageTracker };
     $("#app").innerHTML = r.name === "market" ? pageMarket(r.id) : pages[r.name]();
     if (keep) {
       const el = document.getElementById(keep.id);
@@ -2789,7 +2928,7 @@
     for (const [id, top] of Object.entries(colScroll)) { const b = document.getElementById(id); if (b) b.scrollTop = top; }
     if (typed.size) document.querySelectorAll("#app input, #app textarea, #app select").forEach((el) => { const k = fieldKey(el), v = k && typed.get(k); if (!v) return; const def = el.tagName === "SELECT" ? [...el.options].find((o) => o.defaultSelected)?.value ?? "" : el.defaultValue; if (def === v[1] && el.value !== v[0]) el.value = v[0]; });
     scrolls.forEach(([cls, top], i) => { const e = document.querySelectorAll("." + cls.split(" ")[0])[i] || document.querySelector("." + cls.split(" ")[0]); if (e && top) e.scrollTop = top; });
-    document.documentElement.classList.toggle("board-mode", r.name === "markets" || r.name === "admin" || (r.name === "portfolio" && S.pfTab === "wallets"));
+    document.documentElement.classList.toggle("board-mode", r.name === "markets" || r.name === "admin" || r.name === "tracker" || (r.name === "portfolio" && S.pfTab === "wallets"));
     if (open.length) document.querySelectorAll("details.faq").forEach((d) => { if (open.includes(d.querySelector("summary").textContent)) d.open = true; });
     Motion.afterRender(r.name);
     paintStatus();
@@ -2813,6 +2952,7 @@
     if (changed) {
       const first = !lastRoute;
       lastRoute = key;
+      if (r.name === "tracker") { if (TK.sel !== r.addr) { TK.sel = r.addr; TK.tab = "trades"; TK.day = ""; TK.month = 0; } }
       clearTimeout(onRoute._calm);
       if (r.name === "home") { document.documentElement.classList.remove("calm"); onRoute._calm = setTimeout(() => document.documentElement.classList.add("calm"), 1400); }
       else document.documentElement.classList.add("calm");
@@ -2822,7 +2962,7 @@
     }
     if (changed && onRoute._vt) smooth(() => { window.scrollTo(0, 0); render(); });
     else { if (changed) window.scrollTo(0, 0); render(); }
-    if (changed && LIVE && S.loaded && (r.name === "market" || r.name === "leaders" || r.name === "rewards" || r.name === "home" || r.name === "portfolio" || r.name === "admin")) {
+    if (changed && LIVE && S.loaded && (r.name === "market" || r.name === "leaders" || r.name === "rewards" || r.name === "home" || r.name === "portfolio" || r.name === "admin" || r.name === "tracker")) {
       const before = S.rwAt;
       try { await loadRouteData(r.name !== "rewards"); } catch (e) { console.error(e); }
       if (route().name === r.name && (r.name !== "rewards" || S.rwAt !== before)) render();
@@ -2949,8 +3089,16 @@
     noop() {},
     calclose(el) { SP.view = "pnl"; render(); },
     spview(el) { SP.view = el.dataset.v; render(); },
-    spmonth(el) { SP.month = Math.min(0, (SP.month || 0) + Number(el.dataset.v)); render(); },
-    spday(el) { SP.day = SP.day === el.dataset.v ? "" : el.dataset.v; render(); },
+    spmonth(el) { const C = el.dataset.t === "tk" ? TK : SP; C.month = Math.min(0, (C.month || 0) + Number(el.dataset.v)); render(); },
+    spday(el) { const C = el.dataset.t === "tk" ? TK : SP; C.day = C.day === el.dataset.v ? "" : el.dataset.v; render(); },
+    tktoggle(el) { tkToggle(el.dataset.v); render(); if (route().name === "tracker") loadTracker(true).then(render); },
+    async tkpick(el) { location.hash = "#/tracker/" + el.dataset.v; },
+    tkclose() { location.hash = "#/tracker"; },
+    tktab(el) { TK.tab = el.dataset.v; render(); },
+    tknotify() { TK.notify = !TK.notify; tkSave(); render(); if (TK.notify) actions.tkperm(); },
+    async tkperm() { try { if (window.Notification && Notification.permission === "default") await Notification.requestPermission(); } catch {} render(); },
+    tkmute(el) { const w = TK.list.find((x) => same(x.addr, el.dataset.v)); if (w) { w.mute = !w.mute; tkSave(); render(); } },
+    async tkrename(el) { const w = TK.list.find((x) => same(x.addr, el.dataset.v)); if (!w) return; const f = await Modal.form({ title: "Name this wallet", text: "Only you see this name.", fields: [{ k: "n", label: "Name", value: w.label || "" }], ok: "Save" }); w.label = f.n.slice(0, 24); tkSave(); render(); },
     curswap() { S.cur = S.cur === "EUR" ? "ETH" : "EUR"; LS.set("callit.cur", S.cur); if (S.cur === "EUR" && !S.eur) refreshUsd(); render(); },
     async adpick(el) { AD.sel = el.dataset.v; AD.det = null; render(); await loadAdminDetail(AD.sel); if (route().name === "admin") render(); },
     adtab(el) { AD.tab = el.dataset.v; render(); },
@@ -3074,6 +3222,15 @@
     }
     else if (k === "upgrade") { const pct = parseInt(v, 10); if (!(pct >= 0 && pct <= 100)) return toast("Enter a percentage from 0 to 100", "", true); job = runUpgrade(pct); }
     else if (k === "autoshare") { const pct = parseInt(v, 10); if (!(pct >= 0 && pct <= 100)) return toast("Enter a percentage from 0 to 100", "", true); job = (async () => { await act("w", () => api.send("setRewards", [VAULT, pct * 100]), "Saved on-chain"); AD.at = 0; await loadAdmin(true); render(); })(); }
+    else if (k === "tkadd") {
+      job = (async () => {
+        let a = v.trim();
+        if (a.startsWith("@") || (!isAddr(a) && /^[a-z0-9_]{3,16}$/.test(a))) { const n = a.replace(/^@/, ""); a = hubRead ? await hubRead.addressOf(n).catch(() => "") : ""; if (!a || a === ethers.ZeroAddress) throw new Error("No wallet has this username."); }
+        if (!isAddr(a)) throw new Error("Paste a wallet address (0x… 42 characters) or a username.");
+        if (tkHas(a)) throw new Error("You already track this wallet.");
+        tkToggle(a); f.elements.v.value = ""; render(); await loadTracker(true); render();
+      })();
+    }
     else if (k === "vsplit") {
       const pct = parseInt(v, 10); if (!(pct >= 0 && pct <= 100)) return toast("Enter a percentage from 0 to 100", "", true);
       LS.set("quorum.split", String(pct));
