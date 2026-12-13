@@ -11,16 +11,15 @@ scripts/                       compile, déploiement, serveur local
 test/                          tests du contrat
 ```
 
-## 1. Voir le site tout de suite (mode démo)
+## 1. Lancer le site en local
 
 ```bash
 npm install
 npm run web          # → http://localhost:5173
 ```
 
-Tant qu'aucune adresse de contrat n'est renseignée dans `web/config.js`, le site tourne en **mode démo** :
-marchés d'exemple, 10 ETH fictifs, rien n'est envoyé sur la blockchain. Tout est cliquable (acheter, vendre,
-créer, résoudre, réclamer) pour valider l'expérience.
+Le site (en anglais) n'affiche **que des données réelles lues dans le contrat** : aucun marché d'exemple, aucun faux solde.
+Tant qu'aucune adresse de contrat n'est renseignée dans `web/config.js`, il indique « Not deployed » et propose de déployer.
 
 ## 2. Passer sur le testnet Robinhood Chain
 
@@ -31,7 +30,7 @@ créer, résoudre, réclamer) pour valider l'expérience.
 | Explorateur | https://explorer.testnet.chain.robinhood.com | https://robinhoodchain.blockscout.com |
 | Faucet | https://faucet.testnet.chain.robinhood.com | — |
 
-**Le plus simple — depuis le site :** ouvre le site, clique « Déployer le contrat » dans le bandeau démo, puis
+**Le plus simple — depuis le site :** ouvre le site, clique « Deploy the contract », puis
 connecte ton wallet (MetaMask, Robinhood Wallet…), récupère de l'ETH de test au faucet, clique « Déployer ».
 Le site ajoute le réseau à ton wallet tout seul.
 
@@ -58,6 +57,9 @@ Le dossier `web/` est un site statique : dépose-le tel quel sur Vercel, Netlify
 - **Créer** : le créateur pose une question, une date de clôture, et dépose de l'ETH (la liquidité). Le marché démarre à 50 %.
 - **Trader** : acheter du Oui fait monter son prix, en vendre le fait baisser (market maker à produit constant,
   comme Uniswap, sur les parts Oui/Non). Le prix du Oui = la probabilité affichée.
+- **Takes** : à l'achat, on peut joindre un avis public de 140 caractères, enregistré on-chain avec le montant misé.
+- **Heat** : les marchés sont classés par ETH échangé sur 24 h, calculé depuis le flux de trades du contrat.
+- **Leaderboard** : classement des traders et des créateurs, lu dans le contrat.
 - **Frais** : 2 % par trade — 1 % au créateur du marché, 1 % au protocole (réglable par l'admin, 5 % max chacun,
   et jamais rétroactif).
 - **Résoudre** : l'admin déclare Oui, Non, ou Annulé (chaque part est alors remboursée 0,5 ETH).

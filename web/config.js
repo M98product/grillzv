@@ -1,16 +1,16 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  Grillzv — configuration du site
-//  1. Déploie le contrat (page « Déployer » du site, ou `npm run deploy:testnet`)
-//  2. Colle son adresse ci-dessous, à la ligne du bon réseau
-//  Tant qu'aucune adresse n'est renseignée, le site tourne en MODE DÉMO (faux ETH).
+//  Grillzv — site configuration
+//  1. Deploy the contract (the site's "Deploy" page, or `npm run deploy:testnet`)
+//  2. Paste its address below, on the line of the matching network
+//  Until an address is set the site shows "Not deployed": it never displays sample data.
 // ─────────────────────────────────────────────────────────────────────────────
 window.GRILLZV_CONFIG = {
-  // Réseau utilisé par le site : 46630 = Robinhood Chain Testnet, 4663 = Robinhood Chain (mainnet)
+  // Network the site uses: 46630 = Robinhood Chain Testnet, 4663 = Robinhood Chain (mainnet)
   chainId: 46630,
 
   contracts: {
-    46630: "", // ← adresse du contrat sur le testnet
-    4663: "", //  ← adresse du contrat sur le mainnet
+    46630: "", // ← contract address on testnet
+    4663: "", //  ← contract address on mainnet
   },
 
   chains: {
@@ -29,10 +29,10 @@ window.GRILLZV_CONFIG = {
       explorer: "https://robinhoodchain.blockscout.com",
       testnet: false,
     },
-    // Chaîne locale pour le développement (`npx hardhat node`), activée avec ?chain=31337
+    // Local chain for development (`npx hardhat node`), enabled with ?chain=31337
     31337: { name: "Local dev", short: "Local", rpc: "http://127.0.0.1:8545", explorer: "", testnet: true },
   },
 
-  // Catégories proposées à la création d'un marché
+  // Categories offered when opening a market
   categories: ["Crypto", "Stocks", "Tech", "Sports", "Culture", "World"],
 };

@@ -31,10 +31,35 @@ contract GrillzvMarkets {
         uint128 volume; // cumulative ETH traded
         uint128 liquidity; // ETH seeded by the creator
         uint40 resolvedAt;
+        uint40 lastTradeAt;
+        uint32 traders; // distinct addresses that traded this market
         string question;
         string description;
         string category;
         string imageURI;
+    }
+
+    /// @notice A short public note a buyer attaches to a purchase: an opinion with a stake behind it.
+    struct Take {
+        address author;
+        uint40 time;
+        bool isYes;
+        uint96 eth; // what the author staked alongside the take
+        string text;
+    }
+
+    struct Account {
+        uint128 volume; // ETH traded
+        uint32 trades;
+        uint32 marketsCreated;
+        uint128 creatorVolume; // ETH traded on markets this account created
+        uint128 creatorEarned; // lifetime creator fees
+        bool listed;
+    }
+
+    struct FeedItem {
+        uint256 marketId;
+        Trade trade;
     }
 
     struct Trade {
@@ -63,6 +88,9 @@ contract GrillzvMarkets {
         uint128 liquidity;
         uint256 priceYes;
         uint256 tradeCount;
+        uint256 takeCount;
+        uint40 lastTradeAt;
+        uint32 traders;
         string question;
         string description;
         string category;
@@ -89,6 +117,13 @@ contract GrillzvMarkets {
     uint256 public protocolFees;
     uint256 public totalVolume;
 
+    mapping(uint256 => Take[]) private _takes;
+    mapping(uint256 => mapping(address => bool)) private _hasTraded;
+    mapping(address => Account) public accounts;
+    address[] private _accountList;
+    uint64[] private _feed; // every trade, in order: (marketId << 32) | tradeIndex
+    uint256 public constant MAX_TAKE_BYTES = 140;
+
     uint256 private _lock = 1;
 
     // ───────────────────────────── events ─────────────────────────────
@@ -104,6 +139,7 @@ contract GrillzvMarkets {
         uint256 fee,
         uint256 priceYes
     );
+    event TakePosted(uint256 indexed id, address indexed author, bool isYes, uint256 eth, string text);
     event MarketResolved(uint256 indexed id, uint8 outcome, address indexed by);
     event Claimed(uint256 indexed id, address indexed account, uint256 amount);
     event CreatorFeesWithdrawn(address indexed creator, uint256 amount);
@@ -183,16 +219,24 @@ contract GrillzvMarkets {
         m.description = description;
         m.category = category;
         m.imageURI = imageURI;
+        _account(msg.sender).marketsCreated += 1;
 
         emit MarketCreated(id, msg.sender, question, closeTime, msg.value);
     }
 
     // ───────────────────────────── trade ─────────────────────────────
 
-    /// @notice Buy YES or NO shares with the ETH sent.
-    function buy(uint256 id, bool isYes, uint256 minSharesOut) external payable nonReentrant returns (uint256 sharesOut) {
+    /// @notice Buy YES or NO shares with the ETH sent. `take` is an optional public note
+    ///         (max 140 bytes) stored with the trade; pass "" for none.
+    function buy(uint256 id, bool isYes, uint256 minSharesOut, string calldata take)
+        external
+        payable
+        nonReentrant
+        returns (uint256 sharesOut)
+    {
         Market storage m = _open(id);
         if (msg.value == 0 || msg.value > type(uint96).max) revert BadParams();
+        if (bytes(take).length > MAX_TAKE_BYTES) revert BadParams();
 
         uint256 fee;
         (sharesOut, fee) = _quoteBuy(m, isYes, msg.value);
@@ -215,6 +259,10 @@ contract GrillzvMarkets {
         m.poolNo = uint128(pn);
         m.collateral += uint128(net);
         _afterTrade(id, m, isYes, true, msg.value, sharesOut, fee);
+        if (bytes(take).length > 0) {
+            _takes[id].push(Take({author: msg.sender, time: uint40(block.timestamp), isYes: isYes, eth: uint96(msg.value), text: take}));
+            emit TakePosted(id, msg.sender, isYes, msg.value, take);
+        }
     }
 
     /// @notice Sell YES or NO shares back to the market maker for ETH.
@@ -372,6 +420,9 @@ contract GrillzvMarkets {
         v.liquidity = m.liquidity;
         v.priceYes = _priceYes(m);
         v.tradeCount = _trades[id].length;
+        v.takeCount = _takes[id].length;
+        v.lastTradeAt = m.lastTradeAt;
+        v.traders = m.traders;
         v.question = m.question;
         v.description = m.description;
         v.category = m.category;
@@ -399,6 +450,72 @@ contract GrillzvMarkets {
         uint256 end = offset + limit > total ? total : offset + limit;
         out = new Trade[](end - offset);
         for (uint256 i = offset; i < end; i++) out[i - offset] = t[i];
+    }
+
+    function takeCount(uint256 id) external view returns (uint256) {
+        return _takes[id].length;
+    }
+
+    /// @notice Page through a market's takes, oldest first.
+    function getTakes(uint256 id, uint256 offset, uint256 limit) external view returns (Take[] memory out) {
+        Take[] storage t = _takes[id];
+        uint256 total = t.length;
+        if (offset >= total) return new Take[](0);
+        uint256 end = offset + limit > total ? total : offset + limit;
+        out = new Take[](end - offset);
+        for (uint256 i = offset; i < end; i++) out[i - offset] = t[i];
+    }
+
+    function totalTrades() public view returns (uint256) {
+        return _feed.length;
+    }
+
+    /// @notice The latest trades across every market, newest first.
+    function getRecentTrades(uint256 limit) external view returns (FeedItem[] memory out) {
+        uint256 total = _feed.length;
+        uint256 n = limit > total ? total : limit;
+        out = new FeedItem[](n);
+        for (uint256 i = 0; i < n; i++) {
+            uint64 ref = _feed[total - 1 - i];
+            uint256 marketId = ref >> 32;
+            out[i] = FeedItem({marketId: marketId, trade: _trades[marketId][uint32(ref)]});
+        }
+    }
+
+    function accountCount() public view returns (uint256) {
+        return _accountList.length;
+    }
+
+    /// @notice Page through every account that traded or created a market (for leaderboards).
+    function getAccounts(uint256 offset, uint256 limit) external view returns (address[] memory addrs, Account[] memory data) {
+        uint256 total = _accountList.length;
+        if (offset >= total) return (new address[](0), new Account[](0));
+        uint256 end = offset + limit > total ? total : offset + limit;
+        addrs = new address[](end - offset);
+        data = new Account[](end - offset);
+        for (uint256 i = offset; i < end; i++) {
+            addrs[i - offset] = _accountList[i];
+            data[i - offset] = accounts[_accountList[i]];
+        }
+    }
+
+    /// @notice Everything the site needs about the protocol in one call.
+    function summary()
+        external
+        view
+        returns (
+            address owner_,
+            uint256 minLiquidity_,
+            uint16 creatorFeeBps_,
+            uint16 protocolFeeBps_,
+            uint256 protocolFees_,
+            uint256 totalVolume_,
+            uint256 totalTrades_,
+            uint256 marketCount_,
+            uint256 accountCount_
+        )
+    {
+        return (owner, minLiquidity, creatorFeeBps, protocolFeeBps, protocolFees, totalVolume, _feed.length, _markets.length, _accountList.length);
     }
 
     /// @notice YES and NO balances of `account` for markets [offset, offset+limit).
@@ -494,9 +611,20 @@ contract GrillzvMarkets {
             uint256 toCreator = (fee * m.creatorFeeBps) / totalBps;
             creatorFees[m.creator] += toCreator;
             protocolFees += fee - toCreator;
+            _account(m.creator).creatorEarned += uint128(toCreator);
         }
         m.volume += uint128(eth);
+        m.lastTradeAt = uint40(block.timestamp);
         totalVolume += eth;
+        Account storage acct = _account(msg.sender);
+        acct.volume += uint128(eth);
+        acct.trades += 1;
+        _account(m.creator).creatorVolume += uint128(eth);
+        if (!_hasTraded[id][msg.sender]) {
+            _hasTraded[id][msg.sender] = true;
+            m.traders += 1;
+        }
+        _feed.push((uint64(id) << 32) | uint64(_trades[id].length));
         uint256 price = _priceYes(m);
         _trades[id].push(
             Trade({
@@ -510,6 +638,14 @@ contract GrillzvMarkets {
             })
         );
         emit Traded(id, msg.sender, isYes, isBuy, eth, shares, fee, price);
+    }
+
+    function _account(address who) private returns (Account storage a) {
+        a = accounts[who];
+        if (!a.listed) {
+            a.listed = true;
+            _accountList.push(who);
+        }
     }
 
     function _send(address to, uint256 amount) private {

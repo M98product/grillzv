@@ -53,13 +53,34 @@ test("create → buy → sell → resolve → claim", async () => {
   assert.equal(m.priceYes, E("0.5"));
 
   const [q] = await c.quoteBuy(id, true, E("0.5"));
-  await (await c.connect(alice).buy(id, true, q, { value: E("0.5") })).wait();
+  await (await c.connect(alice).buy(id, true, q, "", { value: E("0.5") })).wait();
   assert.equal(await c.yesBalance(id, alice.address), q);
   m = await c.getMarket(id);
   assert.ok(m.priceYes > E("0.5"), "YES price moves up");
   assert.ok(q > E("0.5") && q < E("1"), "shares between stake and 2x stake");
 
-  await (await c.connect(bob).buy(id, false, 0, { value: E("0.2") })).wait();
+  await (await c.connect(bob).buy(id, false, 0, "No chance, look at the forecast", { value: E("0.2") })).wait();
+  const takes = await c.getTakes(id, 0, 10);
+  assert.equal(takes.length, 1);
+  assert.equal(takes[0].text, "No chance, look at the forecast");
+  assert.equal(takes[0].author, bob.address);
+  assert.equal(takes[0].eth, E("0.2"));
+  await reverts(c.connect(bob).buy(id, false, 0, "x".repeat(141), { value: E("0.2") }), "BadParams");
+  const feed = await c.getRecentTrades(10);
+  assert.equal(feed.length, 2);
+  assert.equal(feed[0].trade.trader, bob.address); // newest first
+  assert.equal(feed[1].trade.trader, alice.address);
+  const mv = await c.getMarket(id);
+  assert.equal(mv.traders, 2n);
+  assert.equal(mv.takeCount, 1n);
+  const [addrs, data] = await c.getAccounts(0, 10);
+  assert.deepEqual([...addrs], [creator.address, alice.address, bob.address]);
+  assert.equal(data[0].marketsCreated, 1n);
+  assert.equal(data[0].creatorVolume, E("0.7"));
+  assert.equal(data[1].volume, E("0.5"));
+  const sum = await c.summary();
+  assert.equal(sum.totalTrades_, 2n);
+  assert.equal(sum.accountCount_, 3n);
   await assertSolvent(c, [creator.address]);
 
   // round trip costs fees + never profits
@@ -75,7 +96,7 @@ test("create → buy → sell → resolve → claim", async () => {
   await reverts(c.connect(alice).resolve(id, YES), "NotOwner");
   await (await c.resolve(id, YES)).wait();
   await reverts(c.resolve(id, NO), "AlreadyResolved");
-  await reverts(c.connect(alice).buy(id, true, 0, { value: 1000n }), "MarketClosed");
+  await reverts(c.connect(alice).buy(id, true, 0, "", { value: 1000n }), "MarketClosed");
 
   const owedAlice = await c.claimable(id, alice.address);
   assert.equal(owedAlice, q - half);
@@ -98,14 +119,14 @@ test("slippage, closing time, expiry, admin", async () => {
   await reverts(c.connect(creator).createMarket("Long enough question?", "", "", "", 1, { value: E("1") }), "BadParams");
   const id = await mk(c, creator, "1", 1000);
   const [q] = await c.quoteBuy(id, true, E("0.1"));
-  await reverts(c.connect(alice).buy(id, true, q + 1n, { value: E("0.1") }), "Slippage");
-  await (await c.connect(alice).buy(id, true, q, { value: E("0.1") })).wait();
+  await reverts(c.connect(alice).buy(id, true, q + 1n, "", { value: E("0.1") }), "Slippage");
+  await (await c.connect(alice).buy(id, true, q, "", { value: E("0.1") })).wait();
   await reverts(c.connect(alice).sell(id, true, q + 1n, 0), "InsufficientShares");
   await reverts(c.connect(alice).sell(id, false, 1n, 0), "InsufficientShares");
   await reverts(c.resolve(id, 0), "BadOutcome");
   await reverts(c.resolve(99, YES), "NoSuchMarket");
   await warp(1001);
-  await reverts(c.connect(alice).buy(id, true, 0, { value: E("0.1") }), "MarketClosed");
+  await reverts(c.connect(alice).buy(id, true, 0, "", { value: E("0.1") }), "MarketClosed");
   await reverts(c.connect(alice).sell(id, true, q, 0), "MarketClosed");
   await reverts(c.connect(alice).resolveExpired(id), "TooEarly");
   await warp(30 * 86400);
@@ -146,7 +167,7 @@ test("fuzz: solvency holds through random trading, every outcome pays out", asyn
       } else {
         const v = BigInt(1 + rnd(1000)) * 10n ** BigInt(6 + rnd(11));
         const [out] = await c.quoteBuy(id, isYes, v);
-        if (out > 0n) await (await c.connect(t).buy(id, isYes, out, { value: v })).wait();
+        if (out > 0n) await (await c.connect(t).buy(id, isYes, out, "", { value: v })).wait();
       }
       if (i % 10 === 0) await assertSolvent(c, [creator.address]);
       const m = await c.getMarket(id);

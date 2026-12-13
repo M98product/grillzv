@@ -1,4 +1,5 @@
-/* Grillzv — prediction markets on Robinhood Chain. No build step: plain JS + ethers v6. */
+/* Grillzv — prediction markets on Robinhood Chain. No build step: plain JS + ethers v6.
+   Everything shown on the site is read from the contract; there is no backend and no sample data. */
 (() => {
   "use strict";
 
@@ -19,112 +20,87 @@
   const CONFIG_ADDR = (CFG.contracts || {})[CHAIN_ID] || "";
   const LOCAL_ADDR = LS.get("grillzv.contract." + CHAIN_ID) || "";
   const ADDRESS = isAddr(CONFIG_ADDR) ? CONFIG_ADDR : isAddr(LOCAL_ADDR) ? LOCAL_ADDR : "";
-  const DEMO = !ADDRESS;
+  const LIVE = !!ADDRESS; // false until a contract address is configured
   const WAD = 10n ** 18n;
   const YES = 1, NO = 2, INVALID = 3;
   const GRACE = 30 * 86400;
   const SLIPPAGE_BPS = 100n; // 1%
+  const DAY = 86400;
 
-  // ═════════════════════════════ i18n ═════════════════════════════
+  // ═════════════════════════════ copy ═════════════════════════════
   const T = {
-    fr: {
-      markets: "Marchés", create: "Créer", portfolio: "Portefeuille", openApp: "Ouvrir l'app", connect: "Connecter",
-      claim1: "Le marché", claim2: "des prédictions",
-      lede: "Achète Oui ou Non sur n'importe quelle question, réglé en ETH sur Robinhood Chain. <b>Chaque avis a un prix.</b>",
-      explore: "Explorer les marchés", createMarket: "Créer un marché",
-      fVolume: "Volume", fMarkets: "Marchés", fLiquidity: "En jeu", fNetwork: "Réseau",
-      demoBanner: "<b>Mode démo</b> — ETH fictif, rien n'est envoyé sur la blockchain.", deployLink: "Déployer le contrat →",
-      localBanner: "<b>Contrat local à ce navigateur.</b> Colle son adresse dans <code>config.js</code> pour que tout le monde le voie.",
-      marketsTitle: "Tous les marchés", marketsSub: "Le prix d'une part Oui est la probabilité que donne le marché. Une part gagnante vaut 1 ETH.",
-      all: "Tous", search: "Rechercher un marché…", sVolume: "Volume", sNew: "Récents", sEnding: "Fin proche", sLiquidity: "Liquidité",
-      fOpen: "Ouverts", fResolved: "Résolus", fAll: "Tous états",
-      yes: "Oui", no: "Non", chance: "de chances", buyYes: "Acheter Oui", buyNo: "Acheter Non",
-      vol: "Vol.", ends: "Fin", ended: "Terminé", closedWait: "En attente du résultat", resolved: "Résolu", cancelled: "Annulé",
-      noMarkets: "Aucun marché ici", noMarketsSub: "Sois le premier à poser une question.", noMatch: "Aucun marché ne correspond à ce filtre.",
-      back: "Tous les marchés", by: "par", liquidity: "Liquidité", volume: "Volume", trades: "Trades", closes: "Clôture", fee: "Frais",
-      rules: "Règles de résolution", noRules: "Le créateur n'a pas précisé de règles. Le résultat est déclaré par l'admin de Grillzv.",
-      activity: "Activité", noActivity: "Aucun trade pour l'instant.", trader: "Trader", action: "Action", shares: "Parts", amount: "Montant", price: "Prix Oui", when: "Quand",
-      bought: "Achat", sold: "Vente", buy: "Acheter", sell: "Vendre",
-      amountEth: "Montant", amountShares: "Parts à vendre", balance: "Solde", max: "Max", youHave: "Tu as",
-      avgPrice: "Prix moyen", sharesOut: "Parts reçues", feeLine: "Frais", toWin: "Gain si {side}", youGet: "Tu reçois", slipNote: "Tolérance de glissement : 1 %",
-      connectWallet: "Connecter le wallet", enterAmount: "Saisis un montant", insufficient: "Solde insuffisant", notEnoughShares: "Pas assez de parts", tooSmall: "Montant trop petit",
-      tradingClosed: "Les échanges sont clos", outcome: "Résultat", outcomeYes: "Oui gagne", outcomeNo: "Non gagne", outcomeInvalid: "Marché annulé — 0,5 ETH par part",
-      claim: "Réclamer {amt} ETH", claimed: "Gains réclamés", yourPosition: "Ta position", value: "Valeur", none: "Aucune position",
-      adminTitle: "Admin — déclarer le résultat", adminSub: "Action définitive. Les gagnants pourront réclamer aussitôt.", resYes: "Oui gagne", resNo: "Non gagne", resInvalid: "Annuler", confirm: "Confirmer : {x}", cancel: "Retour",
-      expiredTitle: "Marché non résolu depuis 30 jours", expiredBtn: "Annuler et rembourser",
-      createTitle: "Créer un marché", createSub: "Pose une question fermée (Oui / Non). Ta mise devient la liquidité du marché : tu la récupères à la résolution et tu touches {fee} % de chaque trade.",
-      qLabel: "Question", qHint: "8 à 200 caractères", qPh: "Ex. : L'ETH clôturera-t-il au-dessus de 5 000 $ le 31 mars ?",
-      dLabel: "Règles de résolution", dHint: "optionnel", dPh: "Quelle source fait foi ? Que se passe-t-il en cas d'ambiguïté ?",
-      cLabel: "Catégorie", iLabel: "Image (URL https)", iHint: "optionnel", tLabel: "Clôture des échanges", lLabel: "Liquidité initiale (ETH)", lHint: "minimum {min} ETH",
-      lNote: "Plus la liquidité est élevée, moins les prix bougent à chaque trade. Le marché démarre à 50 %.",
-      submitCreate: "Créer le marché", errQ: "La question doit faire entre 8 et 200 caractères.", errT: "La date de clôture doit être dans le futur.", errL: "Liquidité minimale : {min} ETH.", errImg: "L'image doit être une URL https://",
-      pfTitle: "Portefeuille", pfConnect: "Connecte ton wallet pour voir tes positions.", kValue: "Valeur des positions", kClaim: "À réclamer", kFees: "Frais créateur", withdraw: "Retirer",
-      positions: "Positions", market: "Marché", side: "Côté", status: "État", open: "Ouvert", noPositions: "Tu n'as encore aucune position.",
-      myMarkets: "Mes marchés", noMyMarkets: "Tu n'as créé aucun marché.", toClaim: "Réclamer", won: "Gagné", lost: "Perdu",
-      adminPanel: "Administration", protoFees: "Frais protocole", toResolve: "À résoudre", nothingToResolve: "Aucun marché en attente.", view: "Voir",
-      deployTitle: "Déployer Grillzv", deploySub: "Trois étapes pour passer du mode démo au vrai contrat sur {net}.",
-      d1: "Connecte ton wallet", d1p: "Ce wallet deviendra l'admin : c'est lui qui déclare les résultats et touche les frais protocole.",
-      d2: "Récupère de l'ETH de test", d2p: "Il faut un peu d'ETH sur {net} pour payer le gas.", faucet: "Ouvrir le faucet", d2main: "Il faut de l'ETH sur {net} pour payer le gas.",
-      d3: "Déploie le contrat", d3p: "Une seule transaction. L'adresse est enregistrée dans ce navigateur.", deployBtn: "Déployer sur {net}", deploying: "Déploiement…",
-      dDone: "Contrat déployé", dDoneP: "Colle cette adresse dans web/config.js (ligne {id}) pour que tous les visiteurs utilisent ce contrat :", openSite: "Ouvrir le site sur ce contrat",
-      haveAddr: "J'ai déjà une adresse de contrat", useAddr: "Utiliser", backDemo: "Oublier l'adresse locale (retour démo)", badAddr: "Adresse invalide.", connectedAs: "Connecté : {a}", bal: "Solde : {b} ETH",
-      noWallet: "Aucun wallet détecté. Installe MetaMask ou Robinhood Wallet.", rejected: "Transaction annulée.", sent: "Transaction envoyée…", viewTx: "Voir",
-      okBuy: "Achat confirmé", okSell: "Vente confirmée", okCreate: "Marché créé", okResolve: "Marché résolu", okClaim: "Gains reçus", okWithdraw: "Frais retirés",
-      footNote: "Contrats non audités. Rien ici n'est un conseil financier.", contract: "Contrat", demo: "Démo", disconnect: "Déconnecter", loading: "Chargement…",
-      rpcError: "Impossible de joindre le réseau. Nouvel essai…", notFound: "Marché introuvable.",
-      E_MarketClosed: "Ce marché est clos.", E_Slippage: "Le prix a bougé, réessaie.", E_InsufficientShares: "Pas assez de parts.", E_NothingToClaim: "Rien à réclamer.", E_NotOwner: "Réservé à l'admin.", E_BadParams: "Paramètres invalides.", E_AlreadyResolved: "Marché déjà résolu.", E_TooEarly: "Trop tôt.", E_funds: "Fonds insuffisants pour cette transaction.",
-    },
-    en: {
-      markets: "Markets", create: "Create", portfolio: "Portfolio", openApp: "Open app", connect: "Connect",
-      claim1: "The Prediction", claim2: "Market",
-      lede: "Buy Yes or No on any question, settled in ETH on Robinhood Chain. <b>Every opinion has a price.</b>",
-      explore: "Explore markets", createMarket: "Create a market",
-      fVolume: "Volume", fMarkets: "Markets", fLiquidity: "At stake", fNetwork: "Network",
-      demoBanner: "<b>Demo mode</b> — play ETH, nothing is sent on-chain.", deployLink: "Deploy the contract →",
-      localBanner: "<b>Contract saved in this browser only.</b> Paste its address in <code>config.js</code> so everyone sees it.",
-      marketsTitle: "All markets", marketsSub: "The price of a Yes share is the probability the market gives. A winning share pays 1 ETH.",
-      all: "All", search: "Search markets…", sVolume: "Volume", sNew: "Newest", sEnding: "Ending soon", sLiquidity: "Liquidity",
-      fOpen: "Open", fResolved: "Resolved", fAll: "Any status",
-      yes: "Yes", no: "No", chance: "chance", buyYes: "Buy Yes", buyNo: "Buy No",
-      vol: "Vol.", ends: "Ends", ended: "Ended", closedWait: "Awaiting result", resolved: "Resolved", cancelled: "Cancelled",
-      noMarkets: "No markets here yet", noMarketsSub: "Be the first to ask a question.", noMatch: "No market matches this filter.",
-      back: "All markets", by: "by", liquidity: "Liquidity", volume: "Volume", trades: "Trades", closes: "Closes", fee: "Fee",
-      rules: "Resolution rules", noRules: "The creator gave no rules. The result is declared by the Grillzv admin.",
-      activity: "Activity", noActivity: "No trades yet.", trader: "Trader", action: "Action", shares: "Shares", amount: "Amount", price: "Yes price", when: "When",
-      bought: "Bought", sold: "Sold", buy: "Buy", sell: "Sell",
-      amountEth: "Amount", amountShares: "Shares to sell", balance: "Balance", max: "Max", youHave: "You hold",
-      avgPrice: "Avg price", sharesOut: "Shares", feeLine: "Fee", toWin: "Payout if {side}", youGet: "You receive", slipNote: "Slippage tolerance: 1%",
-      connectWallet: "Connect wallet", enterAmount: "Enter an amount", insufficient: "Insufficient balance", notEnoughShares: "Not enough shares", tooSmall: "Amount too small",
-      tradingClosed: "Trading is closed", outcome: "Result", outcomeYes: "Yes wins", outcomeNo: "No wins", outcomeInvalid: "Market cancelled — 0.5 ETH per share",
-      claim: "Claim {amt} ETH", claimed: "Winnings claimed", yourPosition: "Your position", value: "Value", none: "No position",
-      adminTitle: "Admin — declare the result", adminSub: "This is final. Winners can claim right away.", resYes: "Yes wins", resNo: "No wins", resInvalid: "Cancel market", confirm: "Confirm: {x}", cancel: "Back",
-      expiredTitle: "Unresolved for 30 days", expiredBtn: "Cancel and refund",
-      createTitle: "Create a market", createSub: "Ask a Yes / No question. Your stake becomes the market's liquidity: you get it back at resolution and earn {fee}% of every trade.",
-      qLabel: "Question", qHint: "8–200 characters", qPh: "e.g. Will ETH close above $5,000 on March 31?",
-      dLabel: "Resolution rules", dHint: "optional", dPh: "Which source decides? What happens if it's ambiguous?",
-      cLabel: "Category", iLabel: "Image (https URL)", iHint: "optional", tLabel: "Trading closes", lLabel: "Initial liquidity (ETH)", lHint: "minimum {min} ETH",
-      lNote: "More liquidity means prices move less on each trade. The market starts at 50%.",
-      submitCreate: "Create market", errQ: "The question must be 8–200 characters.", errT: "The closing date must be in the future.", errL: "Minimum liquidity: {min} ETH.", errImg: "Image must be an https:// URL",
-      pfTitle: "Portfolio", pfConnect: "Connect your wallet to see your positions.", kValue: "Positions value", kClaim: "To claim", kFees: "Creator fees", withdraw: "Withdraw",
-      positions: "Positions", market: "Market", side: "Side", status: "Status", open: "Open", noPositions: "You have no positions yet.",
-      myMarkets: "My markets", noMyMarkets: "You haven't created a market.", toClaim: "Claim", won: "Won", lost: "Lost",
-      adminPanel: "Admin", protoFees: "Protocol fees", toResolve: "To resolve", nothingToResolve: "No market waiting.", view: "View",
-      deployTitle: "Deploy Grillzv", deploySub: "Three steps from demo mode to the real contract on {net}.",
-      d1: "Connect your wallet", d1p: "This wallet becomes the admin: it declares results and collects protocol fees.",
-      d2: "Get test ETH", d2p: "You need a little ETH on {net} to pay gas.", faucet: "Open the faucet", d2main: "You need ETH on {net} to pay gas.",
-      d3: "Deploy the contract", d3p: "One transaction. The address is saved in this browser.", deployBtn: "Deploy to {net}", deploying: "Deploying…",
-      dDone: "Contract deployed", dDoneP: "Paste this address in web/config.js (line {id}) so every visitor uses this contract:", openSite: "Open the site on this contract",
-      haveAddr: "I already have a contract address", useAddr: "Use", backDemo: "Forget the local address (back to demo)", badAddr: "Invalid address.", connectedAs: "Connected: {a}", bal: "Balance: {b} ETH",
-      noWallet: "No wallet detected. Install MetaMask or Robinhood Wallet.", rejected: "Transaction cancelled.", sent: "Transaction sent…", viewTx: "View",
-      okBuy: "Purchase confirmed", okSell: "Sale confirmed", okCreate: "Market created", okResolve: "Market resolved", okClaim: "Winnings received", okWithdraw: "Fees withdrawn",
-      footNote: "Unaudited contracts. Nothing here is financial advice.", contract: "Contract", demo: "Demo", disconnect: "Disconnect", loading: "Loading…",
-      rpcError: "Can't reach the network. Retrying…", notFound: "Market not found.",
-      E_MarketClosed: "This market is closed.", E_Slippage: "Price moved, try again.", E_InsufficientShares: "Not enough shares.", E_NothingToClaim: "Nothing to claim.", E_NotOwner: "Admin only.", E_BadParams: "Invalid parameters.", E_AlreadyResolved: "Already resolved.", E_TooEarly: "Too early.", E_funds: "Insufficient funds for this transaction.",
-    },
+    markets: "Markets", create: "Create", portfolio: "Portfolio", leaders: "Leaderboard", openApp: "Open app", connect: "Connect",
+    claim1: "Every take", claim2: "has a price",
+    lede: "Open a Yes / No market on anything, back your take with ETH, and earn {cfee}% of every trade on the markets you create. <b>Built on Robinhood Chain.</b>",
+    explore: "Explore markets", createMarket: "Open a market",
+    fVolume: "Volume", fMarkets: "Markets", fTraders: "Traders", fLiquidity: "At stake",
+    notLive: "Not deployed", notLiveTitle: "Grillzv isn't live on {net} yet", notLiveSub: "No contract address is configured, so there is nothing to show. Deploy the contract to open the first market.", deployCta: "Deploy the contract",
+    localBanner: "<b>Contract saved in this browser only.</b> Paste its address in <code>config.js</code> so every visitor sees it.",
+    marketsTitle: "On the grill", marketsSub: "The price of a Yes share is the probability the market gives. A winning share pays 1 ETH.",
+    all: "All", search: "Search markets…", sHot: "Hottest", sVolume: "Volume", sNew: "Newest", sEnding: "Ending soon", sLiquidity: "Liquidity",
+    fOpen: "Open", fResolved: "Resolved", fAll: "Any status",
+    yes: "Yes", no: "No", chance: "chance",
+    vol: "vol", h24: "in 24h", ends: "Ends", ended: "Ended", closedWait: "Awaiting result", resolved: "Resolved", cancelled: "Cancelled",
+    noMarkets: "Nothing on the grill yet", noMarketsSub: "Be the first to ask a question.", noMatch: "No market matches this filter.",
+    back: "All markets", by: "by", liquidity: "Liquidity", volume: "Volume", trades: "Trades", tradersN: "Traders", closes: "Closes", fee: "Fee",
+    rules: "Resolution rules", noRules: "The creator gave no rules. The result is declared by the Grillzv admin.",
+    takes: "Takes", takesSub: "Opinions with ETH behind them, posted on-chain with a purchase.", noTakes: "No takes yet. Buy a side and say why.",
+    staked: "staked", takePh: "Add your take — public, on-chain (optional)", takeLong: "Take is too long (140 bytes max)",
+    activity: "Activity", noActivity: "No trades yet.", trader: "Trader", action: "Action", shares: "Shares", amount: "Amount", price: "Yes price", when: "When",
+    bought: "Bought", sold: "Sold", buy: "Buy", sell: "Sell",
+    amountEth: "Amount", amountShares: "Shares to sell", balance: "Balance", youHave: "You hold",
+    avgPrice: "Avg price", sharesOut: "Shares", feeLine: "Fee", toWin: "Payout if {side}", youGet: "You receive", slipNote: "Slippage tolerance: 1%",
+    connectWallet: "Connect wallet", enterAmount: "Enter an amount", insufficient: "Insufficient balance", notEnoughShares: "Not enough shares", tooSmall: "Amount too small",
+    tradingClosed: "Trading is closed", outcome: "Result", outcomeYes: "Yes wins", outcomeNo: "No wins", outcomeInvalid: "Market cancelled — 0.5 ETH per share",
+    claim: "Claim {amt} ETH", yourPosition: "Your position", value: "Value",
+    adminTitle: "Admin — declare the result", adminSub: "This is final. Winners can claim right away.", resYes: "Yes wins", resNo: "No wins", resInvalid: "Cancel market", confirm: "Confirm: {x}", cancel: "Back",
+    expiredTitle: "Unresolved for 30 days", expiredBtn: "Cancel and refund",
+    createTitle: "Open a market", createSub: "Ask a Yes / No question. Your stake becomes the market's liquidity: you get back what the pool holds at resolution and earn {fee}% of every trade.",
+    qLabel: "Question", qHint: "8–200 characters", qPh: "e.g. Will ETH close above $5,000 on March 31?",
+    dLabel: "Resolution rules", dHint: "optional", dPh: "Which source decides? What happens if it's ambiguous?",
+    cLabel: "Category", iLabel: "Image (https URL)", iHint: "optional", tLabel: "Trading closes", lLabel: "Initial liquidity (ETH)", lHint: "minimum {min} ETH",
+    lNote: "More liquidity means prices move less on each trade. The market starts at 50%.",
+    submitCreate: "Open market", errQ: "The question must be 8–200 characters.", errT: "The closing date must be in the future.", errL: "Minimum liquidity: {min} ETH.", errImg: "Image must be an https:// URL",
+    pfTitle: "Portfolio", pfConnect: "Connect your wallet to see your positions.", kValue: "Positions value", kClaim: "To claim", kFees: "Creator fees", withdraw: "Withdraw",
+    positions: "Positions", market: "Market", side: "Side", status: "Status", open: "Open", noPositions: "You have no positions yet.",
+    myMarkets: "My markets", noMyMarkets: "You haven't opened a market.", toClaim: "Claim",
+    adminPanel: "Admin", protoFees: "Protocol fees", toResolve: "To resolve", nothingToResolve: "No market waiting.", view: "View",
+    leadTitle: "Leaderboard", leadSub: "Ranked from on-chain activity. Nothing here is curated.", topTraders: "Top traders", topCreators: "Top creators",
+    account: "Account", marketsN: "Markets", earned: "Fees earned", volOnMarkets: "Volume on their markets", noLeaders: "No activity yet.", you: "you",
+    deployTitle: "Deploy Grillzv", deploySub: "Three steps to put the contract on {net}.",
+    d1: "Connect your wallet", d1p: "This wallet becomes the admin: it declares results and collects protocol fees.",
+    d2: "Get test ETH", d2p: "You need a little ETH on {net} to pay gas.", faucet: "Open the faucet", d2main: "You need ETH on {net} to pay gas.",
+    d3: "Deploy the contract", d3p: "One transaction. The address is saved in this browser.", deployBtn: "Deploy to {net}", deploying: "Deploying…",
+    dDone: "Contract deployed", dDoneP: "Paste this address in web/config.js (contracts → {id}) so every visitor uses this contract:", openSite: "Open the site on this contract",
+    haveAddr: "I already have a contract address", useAddr: "Use", backDemo: "Forget this address", badAddr: "Invalid address.", connectedAs: "Connected: {a}", bal: "Balance: {b} ETH",
+    noWallet: "No wallet detected. Install MetaMask or Robinhood Wallet.", rejected: "Transaction cancelled.", sent: "Transaction sent…", viewTx: "View",
+    okBuy: "Purchase confirmed", okSell: "Sale confirmed", okCreate: "Market opened", okResolve: "Market resolved", okClaim: "Winnings received", okWithdraw: "Fees withdrawn",
+    footNote: "Unaudited contracts. Nothing here is financial advice.", contract: "Contract", disconnect: "Disconnect",
+    rpcError: "Can't reach the network. Retrying…", notFound: "Market not found.",
+    hotNow: "Hottest right now", hotSub: "Ranked by ETH traded in the last 24 hours, read from the contract's trade feed.", seeAll: "See all markets →",
+    howTitle: "How it works",
+    how1: "Ask", how1p: "Write a Yes / No question, set a closing date and seed it with ETH. The market opens at 50% the moment your transaction lands.",
+    how2: "Trade", how2p: "Buying Yes pushes its price up, selling pushes it down. The price is the crowd's probability, set by a market maker inside the contract.",
+    how3: "Settle", how3p: "When the result is in, each winning share pays out 1 ETH straight from the contract. Losing shares pay nothing.",
+    diffTitle: "Built differently",
+    diff1: "Anyone can open a market", diff1p: "No listing committee. If you can phrase it as Yes or No, you can open it, and you earn {cfee}% of every trade on it.",
+    diff2: "Takes with skin in the game", diff2p: "Attach a line of reasoning to a purchase. Every take shows how much ETH its author put behind it.",
+    diff3: "Plain ETH, one chain", diff3p: "No stablecoin to acquire first. You stake ETH on Robinhood Chain and you are paid out in ETH.",
+    diff4: "Funds can't get stuck", diff4p: "If a market is not resolved 30 days after it closes, anyone can cancel it and every share is refunded at 0.5 ETH.",
+    diff5: "No backend", diff5p: "This site is static files reading one contract. Prices, trades, takes and leaderboards all come from the chain.",
+    diff6: "Heat, not hype", diff6p: "Markets are ranked by ETH actually traded in the last 24 hours, not by an editor's pick.",
+    verifyTitle: "Verify it yourself", verifySub: "Every number on this page is read live from this contract.", network: "Network", chainId: "Chain ID", tradeFee: "Trade fee", feeSplit: "{c}% creator + {p}% protocol", minLiq: "Minimum liquidity", admin: "Admin", totalTrades: "Trades", notDeployed: "Not deployed yet",
+    faqTitle: "Questions",
+    faq1: "What does a price mean?", faq1a: "A Yes share at 0.62 ETH means the market gives the outcome about a 62% chance. If you are right, the share pays 1 ETH; if not, 0.",
+    faq2: "Who decides the result?", faq2a: "The Grillzv admin wallet declares Yes, No or Cancelled, following the rules written on the market. That is a trust assumption: read the rules before you trade.",
+    faq3: "What are the fees?", faq3a: "A percentage of each trade, split between the market's creator and the protocol. The exact figures for this contract are shown above and on every market.",
+    faq4: "Can I leave before the market closes?", faq4a: "Yes. You can sell your shares back to the market maker at the current price at any time before trading closes.",
+    live: "live", ticker: "Latest trades",
+    E_MarketClosed: "This market is closed.", E_Slippage: "Price moved, try again.", E_InsufficientShares: "Not enough shares.", E_NothingToClaim: "Nothing to claim.", E_NotOwner: "Admin only.", E_BadParams: "Invalid parameters.", E_AlreadyResolved: "Already resolved.", E_TooEarly: "Too early.", E_funds: "Insufficient funds for this transaction.",
   };
-  let lang = LS.get("grillzv.lang") || ((navigator.language || "fr").toLowerCase().startsWith("fr") ? "fr" : "en");
+  const lang = "en";
   const t = (k, v) => {
-    let s = (T[lang] && T[lang][k]) ?? T.en[k] ?? k;
+    let s = T[k] ?? k;
     if (v) for (const [a, b] of Object.entries(v)) s = s.replaceAll("{" + a + "}", b);
     return s;
   };
@@ -135,18 +111,16 @@
   const nowS = () => Math.floor(Date.now() / 1000);
   const short = (a) => (a ? a.slice(0, 6) + "…" + a.slice(-4) : "");
   const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+  const byteLen = (s) => new TextEncoder().encode(s).length;
 
   function fmtUnits(v, dp = 4) {
     v = BigInt(v);
-    const neg = v < 0n; if (neg) v = -v;
     const scale = 10n ** BigInt(18 - dp);
     const r = v / scale; // truncated
-    let int = (r / 10n ** BigInt(dp)).toString();
-    let frac = (r % 10n ** BigInt(dp)).toString().padStart(dp, "0").replace(/0+$/, "");
-    int = int.replace(/\B(?=(\d{3})+(?!\d))/g, lang === "fr" ? " " : ",");
-    const sep = lang === "fr" ? "," : ".";
-    if (v > 0n && r === 0n) return "<" + "0" + sep + "0".repeat(dp - 1) + "1";
-    return (neg ? "-" : "") + int + (frac ? sep + frac : "");
+    const int = (r / 10n ** BigInt(dp)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    const frac = (r % 10n ** BigInt(dp)).toString().padStart(dp, "0").replace(/0+$/, "");
+    if (v > 0n && r === 0n) return "<0." + "0".repeat(dp - 1) + "1";
+    return int + (frac ? "." + frac : "");
   }
   const fmtEth = (v, dp = 4) => fmtUnits(v, dp);
   const fmtShares = (v) => fmtUnits(v, BigInt(v) >= 100n * WAD ? 1 : 3);
@@ -185,6 +159,7 @@
   };
   const txUrl = (h) => (CHAIN.explorer && h ? CHAIN.explorer + "/tx/" + h : "");
   const addrUrl = (a) => (CHAIN.explorer ? CHAIN.explorer + "/address/" + a : "");
+  const addrLink = (a) => `<a class="lnk num" ${CHAIN.explorer ? `href="${esc(addrUrl(a))}" target="_blank" rel="noopener"` : ""}>${short(a)}</a>`;
 
   // ═════════════════════════════ market maker math (mirrors the contract) ═════════════════════════════
   function sqrtUp(x) {
@@ -261,9 +236,7 @@
     },
   };
 
-  // ═════════════════════════════ backends ═════════════════════════════
-  // Both expose: loadMarkets(), loadInfo(), loadTrades(id), loadAccount(addr), connect(), restore(), send(method, args, value)
-
+  // ═════════════════════════════ chain backend ═════════════════════════════
   function chainBackend() {
     const provider = new ethers.JsonRpcProvider(CHAIN.rpc, CHAIN_ID, { staticNetwork: true });
     const read = new ethers.Contract(ADDRESS, ABI, provider);
@@ -271,8 +244,10 @@
       id: Number(v.id), creator: v.creator, createdAt: Number(v.createdAt), closeTime: Number(v.closeTime), resolvedAt: Number(v.resolvedAt),
       outcome: Number(v.outcome), liquidityClaimed: v.liquidityClaimed, feeBps: Number(v.feeBps), poolYes: v.poolYes, poolNo: v.poolNo,
       collateral: v.collateral, volume: v.volume, liquidity: v.liquidity, priceYes: v.priceYes, tradeCount: Number(v.tradeCount),
+      takeCount: Number(v.takeCount), lastTradeAt: Number(v.lastTradeAt), traders: Number(v.traders),
       question: v.question, description: v.description, category: v.category, imageURI: v.imageURI,
     });
+    const toTrade = (x) => ({ trader: x.trader, time: Number(x.time), isYes: x.isYes, isBuy: x.isBuy, eth: x.eth, shares: x.shares, priceYes: x.priceYes });
     const PAGE = 40;
     return {
       async loadMarkets() {
@@ -282,16 +257,29 @@
         return (await Promise.all(pages)).flat().map(toMarket);
       },
       async loadInfo() {
-        const [owner, minLiquidity, cf, pf, protocolFees, totalVolume] = await Promise.all([
-          read.owner(), read.minLiquidity(), read.creatorFeeBps(), read.protocolFeeBps(), read.protocolFees(), read.totalVolume(),
-        ]);
-        return { owner, minLiquidity, creatorFeeBps: Number(cf), protocolFeeBps: Number(pf), protocolFees, totalVolume };
+        const s = await read.summary();
+        return { owner: s[0], minLiquidity: s[1], creatorFeeBps: Number(s[2]), protocolFeeBps: Number(s[3]), protocolFees: s[4], totalVolume: s[5], totalTrades: Number(s[6]), accountCount: Number(s[8]) };
+      },
+      async loadFeed(limit) {
+        return (await read.getRecentTrades(limit)).map((f) => ({ marketId: Number(f.marketId), ...toTrade(f.trade) }));
       },
       async loadTrades(id, count) {
         const pages = [];
         const from = Math.max(0, count - 400); // chart + activity use the latest 400 trades
         for (let o = from; o < count; o += 200) pages.push(read.getTrades(id, o, 200));
-        return (await Promise.all(pages)).flat().map((x) => ({ trader: x.trader, time: Number(x.time), isYes: x.isYes, isBuy: x.isBuy, eth: x.eth, shares: x.shares, priceYes: x.priceYes }));
+        return (await Promise.all(pages)).flat().map(toTrade);
+      },
+      async loadTakes(id, count) {
+        if (!count) return [];
+        const from = Math.max(0, count - 100);
+        return (await read.getTakes(id, from, 100)).map((x) => ({ author: x.author, time: Number(x.time), isYes: x.isYes, eth: x.eth, text: x.text }));
+      },
+      async loadLeaders(count) {
+        const pages = [];
+        for (let o = 0; o < count; o += 200) pages.push(read.getAccounts(o, 200));
+        const out = [];
+        for (const [addrs, data] of await Promise.all(pages)) addrs.forEach((a, i) => out.push({ addr: a, volume: data[i].volume, trades: Number(data[i].trades), marketsCreated: Number(data[i].marketsCreated), creatorVolume: data[i].creatorVolume, creatorEarned: data[i].creatorEarned }));
+        return out;
       },
       async loadAccount(addr, marketCount) {
         const pages = [];
@@ -302,8 +290,6 @@
         for (const [ys, ns] of res) for (let k = 0; k < ys.length; k++, i++) if (ys[k] > 0n || ns[k] > 0n) positions.set(i, { yes: ys[k], no: ns[k] });
         return { eth, creatorFees, positions };
       },
-      connect: () => Wallet.connect(),
-      restore: async () => (LS.get("grillzv.connected") ? Wallet.silent() : null),
       async send(method, args, value) {
         const c = read.connect(await Wallet.signer());
         const tx = await c[method](...args, value ? { value } : {});
@@ -317,204 +303,46 @@
       },
     };
   }
-
-  function demoBackend() {
-    const KEY = "grillzv.demo.v1";
-    const ME = "0x00000000000000000000000000000000000D3a00";
-    const enc = (o) => JSON.stringify(o, (_, v) => (typeof v === "bigint" ? "§" + v.toString() : v));
-    const dec = (s) => JSON.parse(s, (_, v) => (typeof v === "string" && v[0] === "§" ? BigInt(v.slice(1)) : v));
-    let st;
-    const E = (x) => ethers.parseEther(String(x));
-    const fail = (name) => { const e = new Error(name); e.revertName = name; return e; };
-    const bal = (id, a) => ((st.bal[id] ||= {})[a.toLowerCase()] ||= { yes: 0n, no: 0n });
-    const save = () => LS.set(KEY, enc(st));
-
-    function create(from, q, d, cat, img, closeTime, value, at) {
-      const id = st.markets.length;
-      st.markets.push({ id, creator: from, createdAt: at ?? nowS(), closeTime, resolvedAt: 0, outcome: 0, liquidityClaimed: false, feeBps: 200, poolYes: value, poolNo: value, collateral: value, volume: 0n, liquidity: value, question: q, description: d, category: cat, imageURI: img });
-      st.trades[id] = [];
-      return id;
-    }
-    function trade(from, id, isYes, isBuy, amt, at) {
-      const m = st.markets[id];
-      const b = bal(id, from);
-      let eth, shares, fee;
-      if (isBuy) {
-        const q = quoteBuy(m, isYes, amt);
-        eth = amt; shares = q.shares; fee = q.fee;
-        if (isYes) { m.poolYes = m.poolYes + q.net - shares; m.poolNo += q.net; b.yes += shares; } else { m.poolNo = m.poolNo + q.net - shares; m.poolYes += q.net; b.no += shares; }
-        m.collateral += q.net;
-      } else {
-        const q = quoteSell(m, isYes, amt);
-        eth = q.gross; shares = amt; fee = q.fee;
-        if (isYes) { m.poolYes = m.poolYes + amt - q.gross; m.poolNo -= q.gross; b.yes -= amt; } else { m.poolNo = m.poolNo + amt - q.gross; m.poolYes -= q.gross; b.no -= amt; }
-        m.collateral -= q.gross;
-      }
-      const half = fee / 2n;
-      st.creatorFees[m.creator.toLowerCase()] = (st.creatorFees[m.creator.toLowerCase()] || 0n) + half;
-      st.protocolFees += fee - half;
-      m.volume += eth; st.totalVolume += eth;
-      st.trades[id].push({ trader: from, time: at ?? nowS(), isYes, isBuy, eth, shares, priceYes: priceYes(m.poolYes, m.poolNo) });
-      return { eth, shares, fee };
-    }
-    function seed() {
-      st = { markets: [], trades: {}, bal: {}, eth: { [ME.toLowerCase()]: E(10) }, creatorFees: {}, protocolFees: 0n, totalVolume: 0n, owner: ME, minLiquidity: E("0.001") };
-      const now = nowS(), D = 86400;
-      const bots = Array.from({ length: 7 }, (_, i) => "0x" + (i + 1).toString(16).repeat(40));
-      let seedN = 7;
-      const rnd = () => { seedN = (seedN * 1103515245 + 12345) & 0x7fffffff; return seedN / 0x7fffffff; };
-      const fr = lang === "fr";
-      const defs = [
-        [fr ? "L'ETH clôturera-t-il au-dessus de 5 000 $ le 31 mars 2027 ?" : "Will ETH close above $5,000 on March 31, 2027?", "Crypto", 108, 3, 0.62, 46],
-        [fr ? "Le Bitcoin battra-t-il son record historique avant juillet 2027 ?" : "Will Bitcoin set a new all-time high before July 2027?", "Crypto", 200, 5, 0.41, 60],
-        [fr ? "Le S&P 500 finira-t-il le 1er trimestre 2027 en hausse ?" : "Will the S&P 500 finish Q1 2027 higher than it started?", "Stocks", 108, 2, 0.57, 28],
-        [fr ? "Une action tokenisée dépassera-t-elle 1 Md$ de capitalisation on-chain d'ici juin 2027 ?" : "Will a tokenized stock pass $1B in on-chain market cap by June 2027?", "Stocks", 190, 1.5, 0.33, 22],
-        [fr ? "Un vol habité fera-t-il le tour de la Lune avant 2028 ?" : "Will a crewed mission fly around the Moon before 2028?", "Tech", 380, 2.5, 0.74, 34],
-        [fr ? "La France gagnera-t-elle le Tournoi des Six Nations 2027 ?" : "Will France win the 2027 Six Nations?", "Sports", 95, 1, 0.38, 18],
-        [fr ? "Un film dépassera-t-il 2 Md$ au box-office mondial en 2027 ?" : "Will a film gross over $2B worldwide in 2027?", "Culture", 380, 0.8, 0.27, 14],
-        [fr ? "Démo : la pièce tombera-t-elle sur face ?" : "Demo: will the coin land on heads?", "World", -2, 0.5, 0.5, 10],
-      ];
-      const rulesTxt = fr ? "Marché d'exemple du mode démo. Le résultat est déclaré par l'admin à partir d'une source publique vérifiable." : "Sample market for demo mode. The result is declared by the admin from a verifiable public source.";
-      for (const [q, cat, days, liq, target, n] of defs) {
-        const start = now - 21 * D;
-        const id = create(bots[0], q, rulesTxt, cat, "", now + days * D, E(liq), start);
-        const m = st.markets[id];
-        const end = days < 0 ? now + days * D : now;
-        for (let i = 0; i < n; i++) {
-          const at = Math.floor(start + ((end - start) * (i + 1)) / (n + 1) + (rnd() - 0.5) * 3600);
-          const p = Number(priceYes(m.poolYes, m.poolNo)) / 1e18;
-          const drift = target - p + (rnd() - 0.5) * 0.25;
-          const isYes = drift > 0;
-          const size = E((liq * (0.02 + rnd() * 0.16) * Math.min(1, Math.abs(drift) * 6 + 0.2)).toFixed(5));
-          trade(bots[1 + Math.floor(rnd() * 6)], id, isYes, true, size, at);
-        }
-        if (days < 0) { m.outcome = YES; m.resolvedAt = now + days * D + 3600; }
-      }
-      save();
-    }
-    function load() {
-      const raw = LS.get(KEY);
-      if (raw) { try { st = dec(raw); if (st && st.markets) return; } catch {} }
-      seed();
-    }
-    load();
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const view = (m) => ({ ...m, priceYes: m.outcome === YES && m.poolYes + m.poolNo === 0n ? WAD : m.outcome === NO && m.poolYes + m.poolNo === 0n ? 0n : priceYes(m.poolYes, m.poolNo), tradeCount: st.trades[m.id].length });
-
-    const methods = {
-      createMarket([q, d, cat, img, closeTime], value, from) {
-        if (q.length < 8 || q.length > 200 || closeTime <= nowS() || value < st.minLiquidity) throw fail("BadParams");
-        return { id: create(from, q, d, cat, img, closeTime, value) };
-      },
-      buy([id, isYes, minOut], value, from) {
-        const m = st.markets[id];
-        if (m.outcome !== 0 || nowS() >= m.closeTime) throw fail("MarketClosed");
-        const q = quoteBuy(m, isYes, value);
-        if (q.shares === 0n || q.shares < minOut) throw fail("Slippage");
-        trade(from, id, isYes, true, value);
-      },
-      sell([id, isYes, sharesIn, minOut], _v, from) {
-        const m = st.markets[id];
-        if (m.outcome !== 0 || nowS() >= m.closeTime) throw fail("MarketClosed");
-        const b = bal(id, from);
-        if ((isYes ? b.yes : b.no) < sharesIn) throw fail("InsufficientShares");
-        const q = quoteSell(m, isYes, sharesIn);
-        if (q.eth === 0n || q.eth < minOut) throw fail("Slippage");
-        trade(from, id, isYes, false, sharesIn);
-        return { credit: q.eth };
-      },
-      resolve([id, outcome], _v, from) {
-        const m = st.markets[id];
-        if (!same(from, st.owner)) throw fail("NotOwner");
-        if (m.outcome !== 0) throw fail("AlreadyResolved");
-        m.outcome = outcome; m.resolvedAt = nowS();
-      },
-      resolveExpired([id]) {
-        const m = st.markets[id];
-        if (m.outcome !== 0) throw fail("AlreadyResolved");
-        if (nowS() < m.closeTime + GRACE) throw fail("TooEarly");
-        m.outcome = INVALID; m.resolvedAt = nowS();
-      },
-      claim([id], _v, from) {
-        const m = st.markets[id];
-        const b = bal(id, from);
-        const amount = claimableOf(m, b, from);
-        if (amount === 0n) throw fail("NothingToClaim");
-        if (same(from, m.creator) && !m.liquidityClaimed) { m.liquidityClaimed = true; m.poolYes = 0n; m.poolNo = 0n; }
-        b.yes = 0n; b.no = 0n; m.collateral -= amount;
-        return { credit: amount };
-      },
-      withdrawCreatorFees(_a, _v, from) {
-        const amount = st.creatorFees[from.toLowerCase()] || 0n;
-        if (amount === 0n) throw fail("NothingToClaim");
-        st.creatorFees[from.toLowerCase()] = 0n;
-        return { credit: amount };
-      },
-      withdrawProtocolFees(_a, _v, from) {
-        if (!same(from, st.owner)) throw fail("NotOwner");
-        const amount = st.protocolFees;
-        if (amount === 0n) throw fail("NothingToClaim");
-        st.protocolFees = 0n;
-        return { credit: amount };
-      },
-    };
-
-    return {
-      async loadMarkets() { return st.markets.map(view); },
-      async loadInfo() { return { owner: st.owner, minLiquidity: st.minLiquidity, creatorFeeBps: 100, protocolFeeBps: 100, protocolFees: st.protocolFees, totalVolume: st.totalVolume }; },
-      async loadTrades(id) { return (st.trades[id] || []).slice(-400); },
-      async loadAccount(addr) {
-        const positions = new Map();
-        for (const m of st.markets) { const b = (st.bal[m.id] || {})[addr.toLowerCase()]; if (b && (b.yes > 0n || b.no > 0n)) positions.set(m.id, { yes: b.yes, no: b.no }); }
-        return { eth: st.eth[addr.toLowerCase()] || 0n, creatorFees: st.creatorFees[addr.toLowerCase()] || 0n, positions };
-      },
-      async connect() { return ME; },
-      async restore() { return LS.get("grillzv.connected") ? ME : null; },
-      async send(method, args, value) {
-        await wait(500);
-        const from = ME, k = from.toLowerCase();
-        value = value || 0n;
-        if ((st.eth[k] || 0n) < value) { const e = new Error("funds"); e.code = "INSUFFICIENT_FUNDS"; throw e; }
-        const backup = enc(st);
-        try {
-          const r = methods[method](args, value, from) || {};
-          st.eth[k] = (st.eth[k] || 0n) - value + (r.credit || 0n);
-          save();
-          return { hash: "", id: r.id ?? null };
-        } catch (e) { st = dec(backup); throw e; }
-      },
-    };
-  }
-
-  const api = DEMO ? demoBackend() : chainBackend();
+  const api = LIVE ? chainBackend() : null;
 
   // ═════════════════════════════ state ═════════════════════════════
   const S = {
     account: null, eth: 0n, creatorFees: 0n, positions: new Map(),
-    markets: [], loaded: false, loadError: false,
-    info: { owner: "", minLiquidity: 10n ** 15n, creatorFeeBps: 100, protocolFeeBps: 100, protocolFees: 0n, totalVolume: 0n },
-    trades: {}, // id -> array
-    ui: { cat: "all", q: "", sort: "volume", state: "open", tab: "buy", side: "yes", amount: "", confirm: null, err: "" },
+    markets: [], loaded: !LIVE, loadError: false,
+    info: { owner: "", minLiquidity: 10n ** 15n, creatorFeeBps: 100, protocolFeeBps: 100, protocolFees: 0n, totalVolume: 0n, totalTrades: 0, accountCount: 0 },
+    feed: [], heat: new Map(), // marketId -> ETH traded in the last 24h
+    trades: {}, takes: {}, leaders: null,
+    ui: { cat: "all", q: "", sort: "hot", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
     busy: null,
     form: { q: "", d: "", cat: (CFG.categories || ["Crypto"])[0], img: "", t: "", l: "", err: "" },
     dep: { account: null, bal: null, address: LOCAL_ADDR && !isAddr(CONFIG_ADDR) ? LOCAL_ADDR : "", busy: false, err: "", manual: "" },
   };
   const isOwner = () => same(S.account, S.info.owner);
   const marketById = (id) => S.markets.find((m) => m.id === id);
+  const heatOf = (m) => S.heat.get(m.id) || 0n;
 
+  async function loadRouteData() {
+    const r = route();
+    if (r.name === "market") {
+      const m = marketById(r.id);
+      if (m) [S.trades[m.id], S.takes[m.id]] = await Promise.all([api.loadTrades(m.id, m.tradeCount), api.loadTakes(m.id, m.takeCount)]);
+    } else if (r.name === "leaders") {
+      S.leaders = await api.loadLeaders(S.info.accountCount);
+    }
+  }
   async function refresh() {
+    if (!LIVE) return render();
     try {
-      const [markets, info] = await Promise.all([api.loadMarkets(), api.loadInfo()]);
-      S.markets = markets; S.info = info; S.loaded = true; S.loadError = false;
+      const [markets, info, feed] = await Promise.all([api.loadMarkets(), api.loadInfo(), api.loadFeed(200)]);
+      S.markets = markets; S.info = info; S.feed = feed; S.loaded = true; S.loadError = false;
+      const cutoff = nowS() - DAY, heat = new Map();
+      for (const f of feed) if (f.time >= cutoff) heat.set(f.marketId, (heat.get(f.marketId) || 0n) + f.eth);
+      S.heat = heat;
       if (S.account) {
         const a = await api.loadAccount(S.account, markets.length);
         S.eth = a.eth; S.creatorFees = a.creatorFees; S.positions = a.positions;
       }
-      const r = route();
-      if (r.name === "market") {
-        const m = marketById(r.id);
-        if (m) S.trades[m.id] = await api.loadTrades(m.id, m.tradeCount);
-      }
+      await loadRouteData();
     } catch (e) {
       console.error(e);
       S.loadError = true;
@@ -525,11 +353,11 @@
   function errText(e) {
     if (!e) return "";
     const name = e.revertName || (e.revert && e.revert.name) || "";
-    if (name && T.en["E_" + name]) return t("E_" + name);
+    if (name && T["E_" + name]) return t("E_" + name);
     if (e.code === "ACTION_REJECTED" || e.code === 4001 || (e.info && e.info.error && e.info.error.code === 4001)) return t("rejected");
     if (e.code === "INSUFFICIENT_FUNDS") return t("E_funds");
     if (e.data && typeof e.data === "string" && e.data.length >= 10) {
-      try { const p = new ethers.Interface(ABI).parseError(e.data); if (p && T.en["E_" + p.name]) return t("E_" + p.name); } catch {}
+      try { const p = new ethers.Interface(ABI).parseError(e.data); if (p && T["E_" + p.name]) return t("E_" + p.name); } catch {}
     }
     return e.shortMessage || e.message || String(e);
   }
@@ -555,7 +383,7 @@
 
   async function connect() {
     try {
-      S.account = await api.connect();
+      S.account = await Wallet.connect();
       LS.set("grillzv.connected", "1");
       await refresh();
     } catch (e) { toast(errText(e), "", true); }
@@ -579,12 +407,9 @@
   function route() {
     const h = location.hash.replace(/^#\/?/, "");
     const [a, b] = h.split("/");
-    if (!a) return { name: "home" };
     if (a === "markets") return { name: "markets" };
     if (a === "market" && /^\d+$/.test(b || "")) return { name: "market", id: Number(b) };
-    if (a === "create") return { name: "create" };
-    if (a === "portfolio") return { name: "portfolio" };
-    if (a === "deploy") return { name: "deploy" };
+    if (a === "create" || a === "portfolio" || a === "deploy" || a === "leaders") return { name: a };
     return { name: "home" };
   }
   const go = (h) => { location.hash = h; };
@@ -593,16 +418,17 @@
   const LOGO = `<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="var(--ink)"/><path d="M9 11.5h14M9 16h14M9 20.5h8" stroke="var(--paper)" stroke-width="2.6" stroke-linecap="round"/></svg>`;
   const I = {
     theme: `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"/></svg>`,
-    globe: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="6.3"/><path d="M1.7 8h12.6M8 1.7c2 2.2 2 10.4 0 12.6M8 1.7c-2 2.2-2 10.4 0 12.6"/></svg>`,
     back: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7.5 2L3.5 6l4 4"/></svg>`,
+    flame: `<svg width="11" height="13" viewBox="0 0 11 13" aria-hidden="true"><path d="M5.6 0c.3 2.2 4.9 3.900 4.900 7.800A5 5 0 0 1 .5 7.800c0-1.500.7-2.700 1.600-3.600.200 1.200.800 1.900 1.500 2.100C3.300 4 4.200 1.500 5.600 0z" fill="currentColor"/></svg>`,
+    quote: `<svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><path d="M0 12V7.200C0 3.400 1.900.900 5.400 0l.6 1.500C4 2.200 3.100 3.500 3 5.400h2.700V12zm8 0V7.200C8 3.400 9.900.900 13.400 0l.6 1.500c-2 .7-2.900 2-3 3.900h2.700V12z" fill="currentColor"/></svg>`,
   };
   const CAT_ICON = {
     Crypto: ["#6f5bd8", `<path d="M16 7l6 9-6 9-6-9z" fill="#fff"/>`],
     Stocks: ["#0a8f5d", `<path d="M8 21l5-6 4 3 7-9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`],
     Tech: ["#1f6fe0", `<rect x="10.5" y="10.5" width="11" height="11" rx="2" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M14 7v3M18 7v3M14 22v3M18 22v3M7 14h3M7 18h3M22 14h3M22 18h3" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`],
-    Sports: ["#e8742a", `<circle cx="16" cy="16" r="8" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M8.5 13c5 1 10 1 15 0M8.5 19c5-1 10-1 15 0" fill="none" stroke="#fff" stroke-width="1.8"/>`],
-    Culture: ["#d64a8b", `<path d="M16 7.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" fill="#fff"/>`],
-    World: ["#12958f", `<circle cx="16" cy="16" r="8" fill="none" stroke="#fff" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="3.6" ry="8" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M8 16h16" stroke="#fff" stroke-width="1.8"/>`],
+    Sports: ["#e8742a", `<circle cx="16" cy="16" r="8" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M8.500 13c5 1 10 1 15 0M8.500 19c5-1 10-1 15 0" fill="none" stroke="#fff" stroke-width="1.8"/>`],
+    Culture: ["#d64a8b", `<path d="M16 7.500l2.600 5.400 5.900.800-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.800z" fill="#fff"/>`],
+    World: ["#12958f", `<circle cx="16" cy="16" r="8" fill="none" stroke="#fff" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="3.600" ry="8" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M8 16h16" stroke="#fff" stroke-width="1.8"/>`],
   };
   const catIcon = (c, size = 30) => {
     const d = CAT_ICON[c];
@@ -615,66 +441,127 @@
   })();
   function thumb(m, cls = "mk-img") {
     const u = safeImg(m.imageURI);
-    if (u) return `<img class="${cls}" src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="${esc((m.category || m.question || "?")[0].toUpperCase())}">`;
+    const letter = esc((m.category || m.question || "?")[0].toUpperCase());
+    if (u) return `<img class="${cls}" src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="${letter}">`;
     const ic = catIcon(m.category, 64);
-    return `<span class="${cls}">${ic ? ic.replace(/width="64" height="64"/, 'width="100%" height="100%"') : esc((m.category || m.question || "?")[0].toUpperCase())}</span>`;
+    return `<span class="${cls}">${ic ? ic.replace('width="64" height="64"', 'width="100%" height="100%"') : letter}</span>`;
   }
 
   // ═════════════════════════════ chrome ═════════════════════════════
   function renderBar(r) {
     const cur = (n) => (r.name === n || (n === "markets" && r.name === "market") ? ' aria-current="page"' : "");
-    const links = `<a href="#/markets"${cur("markets")}>${t("markets")}</a><a href="#/create"${cur("create")}>${t("create")}</a><a href="#/portfolio"${cur("portfolio")}>${t("portfolio")}</a>`;
-    const chip = DEMO ? `<span class="net-chip demo"><i></i>${t("demo")}</span>` : `<span class="net-chip"><i></i>${esc(CHAIN.name)}</span>`;
+    const links = `<a href="#/markets"${cur("markets")}>${t("markets")}</a><a href="#/leaders"${cur("leaders")}>${t("leaders")}</a><a href="#/create"${cur("create")}>${t("create")}</a><a href="#/portfolio"${cur("portfolio")}>${t("portfolio")}</a>`;
+    const chip = LIVE ? `<span class="net-chip"><i></i>${esc(CHAIN.name)}</span>` : `<span class="net-chip off"><i></i>${t("notLive")}</span>`;
     let right;
     if (r.name === "home") right = `<a class="pill" href="#/markets">${t("openApp")}</a>`;
+    else if (!LIVE) right = r.name === "deploy" ? "" : `<a class="pill" href="#/deploy">${t("deployCta")}</a>`;
     else if (S.account) right = `<button class="pill ghost" data-act="disconnect" title="${t("disconnect")}"><span class="num">${fmtEth(S.eth, 3)} ETH</span><span class="dim">${short(S.account)}</span></button>`;
     else right = `<button class="pill" data-act="connect">${t("connect")}</button>`;
     $("#bar").innerHTML = `
       <a class="brand" href="#/" aria-label="Grillzv">${LOGO}<span>Grillzv</span></a>
       <nav class="nav">${links}</nav>
       <div class="tools">
-        ${r.name === "home" ? "" : chip}
-        <button class="lang-btn" data-act="lang" aria-label="Language">${I.globe}${lang.toUpperCase()}</button>
+        ${chip}
         <button class="icon-btn" data-act="theme" aria-label="Theme">${I.theme}</button>
         ${right}
       </div>`;
     $("#mnav").innerHTML = r.name === "home" ? "" : links;
     $("#mnav").hidden = r.name === "home";
   }
-  const banner = () =>
-    DEMO
-      ? `<div class="banner"><span>${t("demoBanner")}</span><a href="#/deploy">${t("deployLink")}</a></div>`
-      : !isAddr(CONFIG_ADDR)
-      ? `<div class="banner"><span>${t("localBanner")}</span><a href="#/deploy">${t("contract")} →</a></div>`
-      : "";
+  const banner = () => (LIVE && !isAddr(CONFIG_ADDR) ? `<div class="banner"><span>${t("localBanner")}</span><a href="#/deploy">${t("contract")} →</a></div>` : "");
+  const notLive = () => `<div class="empty"><b>${t("notLiveTitle", { net: esc(CHAIN.name) })}</b>${t("notLiveSub")}<br><a class="btn primary" href="#/deploy">${t("deployCta")}</a></div>`;
+  const gate = (title) => `<div class="wrap"><div class="page-head"><h1 class="title">${title}</h1></div>${notLive()}</div>${footer()}`;
   const footer = () => `
     <footer class="foot">
       <span>© Grillzv · ${t("footNote")}</span>
-      <span>${DEMO ? t("demo") : `${t("contract")} <a href="${esc(addrUrl(ADDRESS))}" target="_blank" rel="noopener">${short(ADDRESS)} ↗</a> · ${esc(CHAIN.name)}`}</span>
+      <span>${LIVE ? `${t("contract")} <a href="${esc(addrUrl(ADDRESS))}" target="_blank" rel="noopener">${short(ADDRESS)} ↗</a> · ` : ""}${esc(CHAIN.name)} · ${t("chainId")} ${CHAIN_ID}</span>
     </footer>`;
 
   // ═════════════════════════════ pages ═════════════════════════════
+  const openMarkets = () => S.markets.filter((m) => statusOf(m) === "open");
+  const hotSort = (a, b) => {
+    const ha = heatOf(a), hb = heatOf(b);
+    if (ha !== hb) return hb > ha ? 1 : -1;
+    return b.volume > a.volume ? 1 : b.volume < a.volume ? -1 : b.createdAt - a.createdAt;
+  };
+
+  function tickerHtml() {
+    const items = S.feed.slice(0, 14).map((f) => {
+      const m = marketById(f.marketId);
+      if (!m) return "";
+      return `<a class="tick" href="#/market/${m.id}"><span class="num dim">${short(f.trader)}</span> ${f.isBuy ? t("bought").toLowerCase() : t("sold").toLowerCase()} <b class="${f.isYes ? "up" : "down"}">${f.isYes ? t("yes") : t("no")}</b> <span class="num">${fmtEth(f.eth, 3)} ETH</span> <span class="tick-q">${esc(m.question)}</span> <span class="dim">${esc(ago(f.time))}</span></a>`;
+    }).filter(Boolean);
+    if (!items.length) return "";
+    const row = items.join("");
+    return `<div class="ticker" aria-label="${t("ticker")}"><div class="ticker-track">${row}${row}</div></div>`;
+  }
+
   function pageHome() {
     const words = (s) => s.split(" ").map((w, i) => `<span class="lp-w"><span style="animation-delay:${i * 60}ms">${esc(w)}</span></span>`).join("");
     const staked = S.markets.reduce((a, m) => a + m.collateral, 0n);
     const cats = (CFG.categories || []).filter((c) => CAT_ICON[c]).slice(0, 6);
+    const live = openMarkets();
+    const ok = LIVE && S.loaded && !S.loadError;
     const fig = (k, v) => `<div class="lp-fig"><dt>${k}</dt><dd class="num">${v}</dd></div>`;
+    const cfee = String(S.info.creatorFeeBps / 100), pfee = String(S.info.protocolFeeBps / 100);
+    const hot = [...live].sort(hotSort).slice(0, 3);
+    const world = (c) => {
+      const n = live.filter((m) => m.category === c).length;
+      return `<li class="lp-world"><a href="#/markets" data-act="cat" data-cat="${esc(c)}" aria-label="${esc(c)}"><span class="lp-orb">${catIcon(c)}</span><b>${esc(c)}</b><small class="num">${ok ? `${n} ${t("live")}` : "—"}</small></a></li>`;
+    };
+    const fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+    const feat = (n) => `<article class="feat"><span class="feat-n num">0${n}</span><h3>${t("diff" + n)}</h3><p>${t("diff" + n + "p", { cfee })}</p></article>`;
+    const step = (n) => `<li class="card step"><span class="step-n num">${n}</span><h3>${t("how" + n)}</h3><p>${t("how" + n + "p")}</p></li>`;
+    const faq = (n) => `<details class="faq"><summary>${t("faq" + n)}</summary><p>${t("faq" + n + "a")}</p></details>`;
     return `
       <section class="lp">
         <div class="lp-pattern">${ORBITS}</div><div class="lp-veil"></div>
         <div class="lp-main">
           <h1 class="lp-claim">${words(t("claim1"))}<br>${words(t("claim2"))}</h1>
-          <p class="lp-lede">${t("lede")}</p>
+          <p class="lp-lede">${t("lede", { cfee })}</p>
           <div class="lp-cta"><a class="lp-go" href="#/markets">${t("explore")}</a><a class="lp-ghost" href="#/create">${t("createMarket")} →</a></div>
-          <ul class="lp-worlds">${cats.map((c) => `<li class="lp-world"><a href="#/markets" data-act="cat" data-cat="${esc(c)}" title="${esc(c)}" aria-label="${esc(c)}">${catIcon(c)}</a></li>`).join("")}</ul>
+          <ul class="lp-worlds">${cats.map(world).join("")}</ul>
         </div>
         <div class="lp-foot"><dl class="lp-figs">
-          ${fig(t("fVolume"), S.loaded ? fmtEth(S.info.totalVolume, 2) + " ETH" : "—")}
-          ${fig(t("fMarkets"), S.loaded ? S.markets.length : "—")}
-          ${fig(t("fLiquidity"), S.loaded ? fmtEth(staked, 2) + " ETH" : "—")}
-          ${fig(t("fNetwork"), DEMO ? t("demo") : esc(CHAIN.name))}
+          ${fig(t("fVolume"), ok ? fmtEth(S.info.totalVolume, 2) + " ETH" : "—")}
+          ${fig(t("fMarkets"), ok ? S.markets.length : "—")}
+          ${fig(t("fTraders"), ok ? S.info.accountCount : "—")}
+          ${fig(t("fLiquidity"), ok ? fmtEth(staked, 2) + " ETH" : "—")}
         </dl></div>
-      </section>`;
+      </section>
+      ${ok ? tickerHtml() : ""}
+      <div class="wrap home">
+        <section class="hsec">
+          <div class="hsec-head"><div><h2 class="h2">${t("hotNow")}</h2><p class="sub">${t("hotSub")}</p></div>${ok && hot.length ? `<a class="lp-ghost" href="#/markets">${t("seeAll")}</a>` : ""}</div>
+          ${!LIVE ? notLive() : !S.loaded ? `<div class="grid">${'<div class="skel"></div>'.repeat(3)}</div>` : S.loadError ? `<div class="empty"><b>${t("rpcError")}</b></div>` : hot.length ? `<div class="grid">${hot.map(marketCard).join("")}</div>` : `<div class="empty"><b>${t("noMarkets")}</b>${t("noMarketsSub")}<br><a class="btn primary" href="#/create">${t("createMarket")}</a></div>`}
+        </section>
+        <section class="hsec">
+          <h2 class="h2">${t("howTitle")}</h2>
+          <ol class="steps3">${[1, 2, 3].map(step).join("")}</ol>
+        </section>
+        <section class="hsec">
+          <h2 class="h2">${t("diffTitle")}</h2>
+          <div class="feats">${[1, 2, 3, 4, 5, 6].map(feat).join("")}</div>
+        </section>
+        <section class="hsec two-col">
+          <div>
+            <h2 class="h2">${t("verifyTitle")}</h2><p class="sub">${t("verifySub")}</p>
+            <dl class="card facts">
+              ${fact(t("contract"), LIVE ? `<a class="lnk num" href="${esc(addrUrl(ADDRESS))}" target="_blank" rel="noopener">${short(ADDRESS)} ↗</a>` : `<span class="tag warn">${t("notDeployed")}</span>`)}
+              ${fact(t("network"), esc(CHAIN.name))}
+              ${fact(t("chainId"), `<span class="num">${CHAIN_ID}</span>`)}
+              ${ok ? fact(t("tradeFee"), `<span class="num">${(S.info.creatorFeeBps + S.info.protocolFeeBps) / 100}%</span> <span class="dim">${t("feeSplit", { c: cfee, p: pfee })}</span>`) : ""}
+              ${ok ? fact(t("minLiq"), `<span class="num">${fmtEth(S.info.minLiquidity, 4)} ETH</span>`) : ""}
+              ${ok ? fact(t("totalTrades"), `<span class="num">${S.info.totalTrades}</span>`) : ""}
+              ${ok ? fact(t("admin"), addrLink(S.info.owner)) : ""}
+            </dl>
+          </div>
+          <div>
+            <h2 class="h2">${t("faqTitle")}</h2>
+            <div class="faqs">${[1, 2, 3, 4].map(faq).join("")}</div>
+          </div>
+        </section>
+      </div>${footer()}`;
   }
 
   function statusTag(m) {
@@ -685,30 +572,33 @@
   }
   function marketCard(m) {
     const s = statusOf(m);
-    const p = pctNum(m.priceYes);
-    const btns = s === "open"
-      ? `<div class="mk-btns"><a class="btn yes sm" href="#/market/${m.id}" data-act="pick" data-side="yes">${t("yes")} <span class="num">${fmtEth(m.priceYes, 2)}</span></a><a class="btn no sm" href="#/market/${m.id}" data-act="pick" data-side="no">${t("no")} <span class="num">${fmtEth(WAD - m.priceYes, 2)}</span></a></div>`
+    const p = pctNum(m.priceYes), h = heatOf(m);
+    const odds = s === "open"
+      ? `<div class="odds"><a class="odd yes" style="flex:${Math.max(p, 12)}" href="#/market/${m.id}" data-act="pick" data-side="yes"><span>${t("yes")}</span><b class="num">${fmtEth(m.priceYes, 2)}</b></a><a class="odd no" style="flex:${Math.max(100 - p, 12)}" href="#/market/${m.id}" data-act="pick" data-side="no"><span>${t("no")}</span><b class="num">${fmtEth(WAD - m.priceYes, 2)}</b></a></div>`
       : `<div>${statusTag(m)}</div>`;
     return `
       <article class="card mk">
         <div class="mk-top">${thumb(m)}<h3 class="mk-q"><a href="#/market/${m.id}">${esc(m.question)}</a></h3>
           <div class="mk-pct"><b class="num">${pct(m.priceYes)}</b><span>${t("chance")}</span></div></div>
-        <div class="meter"><i style="width:${p}%"></i></div>
-        ${btns}
-        <div class="mk-meta"><span class="num">${fmtEth(m.volume, 2)} ETH ${t("vol")}</span><span>${s === "open" ? t("ends") + " " + fmtDate(m.closeTime, false) : t("ended") + " " + fmtDate(m.closeTime, false)}</span></div>
+        ${odds}
+        <div class="mk-meta">
+          <span class="mk-chips">${h > 0n ? `<span class="heat" title="${t("h24")}">${I.flame}<span class="num">${fmtEth(h, 2)} ETH</span> ${t("h24")}</span>` : `<span class="num">${fmtEth(m.volume, 2)} ETH ${t("vol")}</span>`}${m.takeCount ? `<span class="mk-takes">${I.quote}<span class="num">${m.takeCount}</span></span>` : ""}</span>
+          <span>${s === "open" ? t("ends") : t("ended")} ${fmtDate(m.closeTime, false)}</span>
+        </div>
       </article>`;
   }
   function filteredMarkets() {
     const u = S.ui, q = u.q.trim().toLowerCase();
-    let list = S.markets.filter((m) => {
+    const list = S.markets.filter((m) => {
       if (u.cat !== "all" && m.category !== u.cat) return false;
       const s = statusOf(m);
       if (u.state === "open" && s === "resolved") return false;
       if (u.state === "resolved" && s !== "resolved") return false;
       return !q || m.question.toLowerCase().includes(q);
     });
-    const by = { volume: (a, b) => (b.volume > a.volume ? 1 : b.volume < a.volume ? -1 : 0), new: (a, b) => b.createdAt - a.createdAt, ending: (a, b) => a.closeTime - b.closeTime, liquidity: (a, b) => (b.collateral > a.collateral ? 1 : b.collateral < a.collateral ? -1 : 0) };
-    return list.sort(by[u.sort] || by.volume);
+    const big = (k) => (a, b) => (b[k] > a[k] ? 1 : b[k] < a[k] ? -1 : 0);
+    const by = { hot: hotSort, volume: big("volume"), new: (a, b) => b.createdAt - a.createdAt, ending: (a, b) => a.closeTime - b.closeTime, liquidity: big("collateral") };
+    return list.sort(by[u.sort] || hotSort);
   }
   function gridHtml() {
     if (!S.loaded) return S.loadError ? `<div class="empty"><b>${t("rpcError")}</b></div>` : `<div class="grid">${'<div class="skel"></div>'.repeat(6)}</div>`;
@@ -717,9 +607,9 @@
     return `<div class="grid">${list.map(marketCard).join("")}</div>`;
   }
   function pageMarkets() {
+    if (!LIVE) return gate(t("marketsTitle"));
     const u = S.ui;
-    const present = new Set(S.markets.map((m) => m.category).filter(Boolean));
-    const cats = [...new Set([...(CFG.categories || []), ...present])].filter((c) => present.has(c) || (CFG.categories || []).includes(c));
+    const cats = [...new Set([...(CFG.categories || []), ...S.markets.map((m) => m.category).filter(Boolean)])];
     const chip = (v, label) => `<button class="chip" data-act="cat" data-cat="${esc(v)}" aria-pressed="${u.cat === v}">${esc(label)}</button>`;
     const opt = (v, l, cur) => `<option value="${v}"${cur === v ? " selected" : ""}>${l}</option>`;
     return `
@@ -729,7 +619,7 @@
           ${chip("all", t("all"))}${cats.map((c) => chip(c, c)).join("")}
           <input class="search" id="q" data-in="q" type="search" placeholder="${t("search")}" value="${esc(u.q)}" autocomplete="off">
           <select class="chip" data-in="state" aria-label="${t("status")}">${opt("open", t("fOpen"), u.state)}${opt("resolved", t("fResolved"), u.state)}${opt("all", t("fAll"), u.state)}</select>
-          <select class="chip" data-in="sort" aria-label="Sort">${opt("volume", t("sVolume"), u.sort)}${opt("new", t("sNew"), u.sort)}${opt("ending", t("sEnding"), u.sort)}${opt("liquidity", t("sLiquidity"), u.sort)}</select>
+          <select class="chip" data-in="sort" aria-label="Sort">${opt("hot", t("sHot"), u.sort)}${opt("volume", t("sVolume"), u.sort)}${opt("new", t("sNew"), u.sort)}${opt("ending", t("sEnding"), u.sort)}${opt("liquidity", t("sLiquidity"), u.sort)}</select>
         </div>
         <div id="grid">${gridHtml()}</div>
       </div>${footer()}`;
@@ -770,6 +660,7 @@
           <div class="big"><span>${t("toWin", { side: sideName })}</span><b class="num">${fmtEth(q.shares, 4)} ETH <small>(+${profit.toFixed(0)}%)</small></b></div>`;
         if (q.shares === 0n) { label = t("tooSmall"); disabled = true; }
         else if (S.account && amt > S.eth) { label = t("insufficient"); disabled = true; }
+        else if (byteLen(u.take.trim()) > 140) { label = t("takeLong"); disabled = true; }
       } else { label = t("enterAmount"); disabled = true; }
     } else {
       const have = pos ? (isYes ? pos.yes : pos.no) : 0n;
@@ -808,7 +699,7 @@
       const isYes = u.side === "yes";
       const have = pos ? (isYes ? pos.yes : pos.no) : 0n;
       const quick = u.tab === "buy"
-        ? ["0.01", "0.05", "0.1", "0.5"].map((v) => `<button data-act="amt" data-v="${v}">${v.replace(".", lang === "fr" ? "," : ".")}</button>`).join("")
+        ? ["0.01", "0.05", "0.1", "0.5"].map((v) => `<button data-act="amt" data-v="${v}">${v}</button>`).join("")
         : [25, 50, 100].map((v) => `<button data-act="amtpct" data-v="${v}">${v}%</button>`).join("");
       body = `
         <div class="seg"><button data-act="tab" data-v="buy" aria-pressed="${u.tab === "buy"}">${t("buy")}</button><button data-act="tab" data-v="sell" aria-pressed="${u.tab === "sell"}">${t("sell")}</button></div>
@@ -820,6 +711,7 @@
           <span class="num">${u.tab === "buy" ? (S.account ? `${t("balance")} ${fmtEth(S.eth, 4)} ETH` : "") : `${t("youHave")} ${fmtShares(have)}`}</span></div>
         <div class="amt"><input id="amount" data-in="amount" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(u.amount)}"><span>${u.tab === "buy" ? "ETH" : t("shares")}</span></div>
         <div class="quick">${quick}</div>
+        ${u.tab === "buy" ? `<textarea class="take-in" id="take" data-in="take" rows="2" maxlength="140" placeholder="${esc(t("takePh"))}">${esc(u.take)}</textarea>` : ""}
         <div id="sum">${tradeSummary(m)}</div>`;
     }
     let posHtml = "";
@@ -842,34 +734,40 @@
   }
 
   function pageMarket(id) {
+    if (!LIVE) return gate(t("markets"));
     if (!S.loaded) return `<div class="wrap"><div class="skel" style="height:420px;margin-top:24px"></div></div>`;
     const m = marketById(id);
     if (!m) return `<div class="wrap"><a class="back" href="#/markets">${I.back}${t("back")}</a><div class="empty"><b>${t("notFound")}</b></div></div>`;
-    const trades = S.trades[id] || [];
-    const st = statusOf(m);
+    const trades = S.trades[id] || [], takes = S.takes[id] || [];
+    const st = statusOf(m), h = heatOf(m);
     const rows = trades.slice(-30).reverse().map((x) => `
-      <tr><td><a class="lnk" ${CHAIN.explorer && !DEMO ? `href="${esc(addrUrl(x.trader))}" target="_blank" rel="noopener"` : ""}>${short(x.trader)}</a></td>
+      <tr><td>${addrLink(x.trader)}</td>
       <td><span class="tag ${x.isYes ? "yes" : "no"}">${x.isBuy ? t("bought") : t("sold")} ${x.isYes ? t("yes") : t("no")}</span></td>
       <td class="r num">${fmtShares(x.shares)}</td><td class="r num">${fmtEth(x.eth, 4)} ETH</td><td class="r num">${pct(x.priceYes)}</td><td class="dim">${esc(ago(x.time))}</td></tr>`).join("");
+    const takeList = takes.slice().reverse().map((x) => `
+      <li class="take ${x.isYes ? "yes" : "no"}"><p>${esc(x.text)}</p>
+        <div class="take-meta"><span class="tag ${x.isYes ? "yes" : "no"}">${x.isYes ? t("yes") : t("no")}</span><span class="num"><b>${fmtEth(x.eth, 4)} ETH</b> ${t("staked")}</span><span>${addrLink(x.author)}</span><span class="dim">${esc(ago(x.time))}</span></div></li>`).join("");
     return `
       <div class="wrap">${banner()}
         <a class="back" href="#/markets">${I.back}${t("back")}</a>
         <div class="mp">
           <div>
             <div class="mp-head">${thumb(m)}<div><h1>${esc(m.question)}</h1>
-              <div class="mp-tags">${m.category ? `<span class="tag">${esc(m.category)}</span>` : ""}${statusTag(m)}<span>${t("by")} ${short(m.creator)}</span><span>·</span><span>${st === "open" ? t("closes") : t("ended")} ${fmtDate(m.closeTime)}</span></div></div></div>
+              <div class="mp-tags">${m.category ? `<span class="tag">${esc(m.category)}</span>` : ""}${statusTag(m)}${h > 0n ? `<span class="heat">${I.flame}<span class="num">${fmtEth(h, 3)} ETH</span> ${t("h24")}</span>` : ""}<span>${t("by")} ${addrLink(m.creator)}</span><span>·</span><span>${st === "open" ? t("closes") : t("ended")} ${fmtDate(m.closeTime)}</span></div></div></div>
             <div class="card pad">
               <div class="chance"><b class="num up">${pct(m.priceYes)}</b><span>${t("chance")} · ${t("yes")}</span></div>
               ${chartSvg(m, trades)}
               <dl class="stats">
                 <div><dt>${t("volume")}</dt><dd class="num">${fmtEth(m.volume, 3)} ETH</dd></div>
                 <div><dt>${t("liquidity")}</dt><dd class="num">${fmtEth(m.liquidity, 3)} ETH</dd></div>
-                <div><dt>${t("trades")}</dt><dd class="num">${m.tradeCount}</dd></div>
+                <div><dt>${t("tradersN")}</dt><dd class="num">${m.traders}</dd></div>
                 <div><dt>${t("fee")}</dt><dd class="num">${m.feeBps / 100}%</dd></div>
               </dl>
             </div>
+            <div class="section"><h2 class="h">${t("takes")} <span class="dim num">${m.takeCount || ""}</span></h2><p class="sub" style="margin:-6px 0 12px">${t("takesSub")}</p>
+              ${takeList ? `<ul class="takes">${takeList}</ul>` : `<p class="soft">${t("noTakes")}</p>`}</div>
             <div class="section"><h2 class="h">${t("rules")}</h2><p class="rules">${m.description ? esc(m.description) : t("noRules")}</p></div>
-            <div class="section"><h2 class="h">${t("activity")}</h2>
+            <div class="section"><h2 class="h">${t("activity")} <span class="dim num">${m.tradeCount || ""}</span></h2>
               ${rows ? `<div class="scroll-x"><table class="tb"><thead><tr><th>${t("trader")}</th><th>${t("action")}</th><th class="r">${t("shares")}</th><th class="r">${t("amount")}</th><th class="r">${t("price")}</th><th>${t("when")}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="soft">${t("noActivity")}</p>`}
             </div>
           </div>
@@ -879,6 +777,7 @@
   }
 
   function pageCreate() {
+    if (!LIVE) return gate(t("createTitle"));
     const f = S.form, min = fmtEth(S.info.minLiquidity, 4);
     if (!f.t) { const d = new Date(Date.now() + 30 * 86400e3); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); f.t = d.toISOString().slice(0, 16); }
     if (!f.l) f.l = "0.05";
@@ -907,6 +806,7 @@
   }
 
   function pagePortfolio() {
+    if (!LIVE) return gate(t("pfTitle"));
     if (!S.account) return `<div class="wrap">${banner()}<div class="page-head"><h1 class="title">${t("pfTitle")}</h1></div><div class="empty"><b>${t("pfConnect")}</b><button class="btn primary" data-act="connect">${t("connectWallet")}</button></div></div>${footer()}`;
     let total = 0n, claimTotal = 0n;
     const rows = [];
@@ -948,6 +848,26 @@
       </div>${footer()}`;
   }
 
+  function pageLeaders() {
+    if (!LIVE) return gate(t("leadTitle"));
+    const all = S.leaders;
+    const me = (a) => (same(a, S.account) ? ` <span class="tag">${t("you")}</span>` : "");
+    const big = (k) => (a, b) => (b[k] > a[k] ? 1 : b[k] < a[k] ? -1 : 0);
+    let body;
+    if (!all) body = `<div class="skel"></div>`;
+    else {
+      const traders = all.filter((x) => x.trades > 0).sort(big("volume")).slice(0, 25);
+      const creators = all.filter((x) => x.marketsCreated > 0).sort(big("creatorVolume")).slice(0, 25);
+      const tr = traders.map((x, i) => `<tr><td class="dim num">${i + 1}</td><td>${addrLink(x.addr)}${me(x.addr)}</td><td class="r num">${x.trades}</td><td class="r num">${fmtEth(x.volume, 3)} ETH</td></tr>`).join("");
+      const cr = creators.map((x, i) => `<tr><td class="dim num">${i + 1}</td><td>${addrLink(x.addr)}${me(x.addr)}</td><td class="r num">${x.marketsCreated}</td><td class="r num">${fmtEth(x.creatorVolume, 3)} ETH</td><td class="r num">${fmtEth(x.creatorEarned, 4)} ETH</td></tr>`).join("");
+      body = `<div class="two-col">
+        <div class="card pad"><h2 class="h">${t("topTraders")}</h2>${tr ? `<div class="scroll-x"><table class="tb"><thead><tr><th>#</th><th>${t("account")}</th><th class="r">${t("trades")}</th><th class="r">${t("volume")}</th></tr></thead><tbody>${tr}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}</div>
+        <div class="card pad"><h2 class="h">${t("topCreators")}</h2>${cr ? `<div class="scroll-x"><table class="tb"><thead><tr><th>#</th><th>${t("account")}</th><th class="r">${t("marketsN")}</th><th class="r">${t("volOnMarkets")}</th><th class="r">${t("earned")}</th></tr></thead><tbody>${cr}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}</div>
+      </div>`;
+    }
+    return `<div class="wrap">${banner()}<div class="page-head"><div><h1 class="title">${t("leadTitle")}</h1><p class="sub">${t("leadSub")}</p></div></div>${body}</div>${footer()}`;
+  }
+
   function pageDeploy() {
     const d = S.dep, net = esc(CHAIN.name);
     const done1 = !!d.account, done3 = !!d.address;
@@ -975,35 +895,36 @@
     const r = route();
     const ae = document.activeElement;
     const keep = ae && ae.id && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA") ? { id: ae.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
-    document.documentElement.lang = lang;
+    const open = [...document.querySelectorAll("details.faq[open] summary")].map((x) => x.textContent);
     renderBar(r);
-    const html = r.name === "home" ? pageHome() : r.name === "markets" ? pageMarkets() : r.name === "market" ? pageMarket(r.id) : r.name === "create" ? pageCreate() : r.name === "portfolio" ? pagePortfolio() : pageDeploy();
-    $("#app").innerHTML = html;
+    const pages = { home: pageHome, markets: pageMarkets, create: pageCreate, portfolio: pagePortfolio, leaders: pageLeaders, deploy: pageDeploy };
+    $("#app").innerHTML = r.name === "market" ? pageMarket(r.id) : pages[r.name]();
     if (keep) {
       const el = document.getElementById(keep.id);
       if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(keep.s, keep.e); } catch {} }
     }
+    if (open.length) document.querySelectorAll("details.faq").forEach((d) => { if (open.includes(d.querySelector("summary").textContent)) d.open = true; });
   }
   let lastRoute = "";
   async function onRoute() {
     const r = route(), key = JSON.stringify(r);
-    if (key !== lastRoute) {
+    const changed = key !== lastRoute;
+    if (changed) {
       lastRoute = key;
       S.ui.err = ""; S.ui.confirm = null;
-      if (r.name === "market" && S.ui._for !== r.id) { S.ui.amount = ""; S.ui.tab = "buy"; S.ui._for = r.id; }
+      if (r.name === "market" && S.ui._for !== r.id) { S.ui.amount = ""; S.ui.take = ""; S.ui.tab = "buy"; S.ui._for = r.id; }
       window.scrollTo(0, 0);
     }
     render();
-    if (r.name === "market" && S.loaded) {
-      const m = marketById(r.id);
-      if (m) { try { S.trades[m.id] = await api.loadTrades(m.id, m.tradeCount); } catch {} render(); }
+    if (changed && LIVE && S.loaded && (r.name === "market" || r.name === "leaders")) {
+      try { await loadRouteData(); } catch (e) { console.error(e); }
+      render();
     }
   }
 
   // ═════════════════════════════ events ═════════════════════════════
   const actions = {
     connect, disconnect,
-    lang() { lang = lang === "fr" ? "en" : "fr"; LS.set("grillzv.lang", lang); render(); },
     theme() { const d = document.documentElement.classList.toggle("dark"); LS.set("grillzv.theme", d ? "dark" : "light"); },
     cat(el) { S.ui.cat = el.dataset.cat; if (route().name === "markets") render(); },
     pick(el) { S.ui.side = el.dataset.side; S.ui.tab = "buy"; },
@@ -1024,12 +945,12 @@
       const res = await act("trade", () => {
         if (u.tab === "buy") {
           const q = quoteBuy(m, isYes, amt);
-          return api.send("buy", [m.id, isYes, (q.shares * (10000n - SLIPPAGE_BPS)) / 10000n], amt);
+          return api.send("buy", [m.id, isYes, (q.shares * (10000n - SLIPPAGE_BPS)) / 10000n, u.take.trim()], amt);
         }
         const q = quoteSell(m, isYes, amt);
         return api.send("sell", [m.id, isYes, amt, (q.eth * (10000n - SLIPPAGE_BPS)) / 10000n]);
       }, u.tab === "buy" ? t("okBuy") : t("okSell"));
-      if (res) { S.ui.amount = ""; render(); }
+      if (res) { S.ui.amount = ""; S.ui.take = ""; render(); }
     },
     resolve(el) { const o = Number(el.dataset.o); return act("resolve", () => api.send("resolve", [Number(el.dataset.id), o]), t("okResolve")).then(() => { S.ui.confirm = null; render(); }); },
     expire(el) { return act("resolve", () => api.send("resolveExpired", [Number(el.dataset.id)]), t("okResolve")); },
@@ -1037,7 +958,7 @@
     wcreator() { return act("w", () => api.send("withdrawCreatorFees", []), t("okWithdraw")); },
     wproto() { return act("w", () => api.send("withdrawProtocolFees", [S.account]), t("okWithdraw")); },
     reload() { location.href = location.pathname + location.search + "#/markets"; location.reload(); },
-    // deploy page (always talks to the real wallet)
+    // deploy page
     async dconnect() {
       const d = S.dep; d.err = "";
       try {
@@ -1078,17 +999,12 @@
   });
   document.addEventListener("input", (ev) => {
     const el = ev.target;
-    if (el.dataset.in === "amount") {
-      S.ui.amount = el.value; S.ui.err = "";
-      const m = marketById(route().id), box = $("#sum");
-      if (m && box) box.innerHTML = tradeSummary(m);
-    } else if (el.dataset.in === "q") {
-      S.ui.q = el.value; $("#grid").innerHTML = gridHtml();
-    } else if (el.dataset.in === "manual") {
-      S.dep.manual = el.value;
-    } else if (el.dataset.form) {
-      S.form[el.dataset.form] = el.value;
-    }
+    const sum = () => { const m = marketById(route().id), box = $("#sum"); if (m && box) box.innerHTML = tradeSummary(m); };
+    if (el.dataset.in === "amount") { S.ui.amount = el.value; S.ui.err = ""; sum(); }
+    else if (el.dataset.in === "take") { S.ui.take = el.value; sum(); }
+    else if (el.dataset.in === "q") { S.ui.q = el.value; $("#grid").innerHTML = gridHtml(); }
+    else if (el.dataset.in === "manual") S.dep.manual = el.value;
+    else if (el.dataset.form) S.form[el.dataset.form] = el.value;
   });
   document.addEventListener("change", (ev) => {
     const el = ev.target;
@@ -1098,7 +1014,7 @@
     if (ev.target.id !== "createForm") return;
     ev.preventDefault();
     const f = S.form, q = f.q.trim(), liq = parseAmount(f.l), close = Math.floor(new Date(f.t).getTime() / 1000);
-    const qBytes = new TextEncoder().encode(q).length;
+    const qBytes = byteLen(q);
     f.err = "";
     if (qBytes < 8 || qBytes > 200) f.err = t("errQ");
     else if (!close || close <= nowS() + 60) f.err = t("errT");
@@ -1121,7 +1037,7 @@
     }
   }, true);
   window.addEventListener("hashchange", onRoute);
-  if (!DEMO && window.ethereum && window.ethereum.on) {
+  if (window.ethereum && window.ethereum.on) {
     window.ethereum.on("accountsChanged", (a) => { if (!a.length) disconnect(); else if (S.account) { S.account = ethers.getAddress(a[0]); refresh(); } });
     window.ethereum.on("chainChanged", () => refresh());
   }
@@ -1129,9 +1045,8 @@
   // ═════════════════════════════ boot ═════════════════════════════
   (async () => {
     onRoute();
-    try { S.account = await api.restore(); } catch {}
+    if (LIVE && LS.get("grillzv.connected")) { try { S.account = await Wallet.silent(); } catch {} }
     await refresh();
-    onRoute();
-    setInterval(() => { if (!document.hidden && !S.busy) refresh(); }, DEMO ? 30000 : 15000);
+    if (LIVE) setInterval(() => { if (!document.hidden && !S.busy) refresh(); }, 15000);
   })();
 })();
