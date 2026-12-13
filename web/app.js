@@ -237,6 +237,7 @@
     editRef: "Edit referral", shareRef: "Share referral", nextRank: "Next rank: {r} · {x}X rewards", almost: "Earn {xp} more XP to reach {r}", topRank: "Top rank reached",
     chartTitle: "Creator earnings", chartEmpty: "Open a market to start earning.", claimTitle: "Claim", claimBtn: "Claim ETH", claimNote: "Creator fees from your markets, paid by the contract to the connected wallet.",
     questsTitle: "Quests", q1: "Open {n} more market(s)", q2: "Make {n} more trade(s)", q3: "Bring {n} more referral(s)", q4: "Trade {n} more ETH",
+    sbActive: "active (15m)", sbActiveTip: "Wallets that traded or opened a market in the last 15 minutes", ethOnRh: "ETH on Robinhood Chain",
     activity2: "Activity", refsTitle: "Referrals", refWallet: "Wallet", refJoined: "Date joined", refRank: "Rank", refPoints: "Points", refNone: "Nobody joined with your link yet.", refLogsOff: "The network did not return the referral history. The count above is still exact.",
     lbTitle: "Leaderboard", lbSub: "Points = XP earned in each rank × that rank's multiplier.", ranksSub: "Your rank comes from XP. Points earned inside a rank are multiplied by its multiplier.", fromXp: "From {xp} XP", multiplier: "Multiplier",
     connectToSee: "Connect your wallet to see your rank, points and referrals.",
@@ -489,7 +490,7 @@
     feed: [], heat: new Map(), // marketId -> ETH traded in the last 24h
     trades: {}, takes: {}, leaders: null, homeTakes: [],
     hub: { on: !!HUB, paid: new Map(), profile: null, table: null, count: 0 },
-    names: new Map(), usd: 0, net: { ok: null, gas: null, block: 0 },
+    names: new Map(), usd: 0, active: 0, net: { ok: null, gas: null, block: 0 },
     rw: { name: "", err: "", edit: false }, rwTab: "rewards", refs: null, series: null, lb: null,
     ui: { f: { traders: "", vol: "", stake: "" }, rw: 50, cat: "all", q: "", sort: "featured", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
     busy: null,
@@ -525,7 +526,7 @@
   const pointsOf = (xp) => { const tb = xpTable(); let p = 0; for (let i = 0; i < tb.length; i++) { const lo = tb[i], hi = i + 1 < tb.length ? tb[i + 1] : Infinity; if (xp > lo) p += (Math.min(xp, hi) - lo) * RANKS[i].x; } return Math.round(p); };
   const rankIcon = (i, size = 18) => { const r = RANKS[i] || RANKS[0]; return `<svg class="rk" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500 21.100 6.750v10.500L12 22.500 2.900 17.250V6.750z" fill="${r.c}"/><path d="M12 1.500 21.100 6.750v10.500L12 22.500z" fill="#000" opacity=".14"/><path d="M12 7.200 16.600 15.300H7.400z" fill="#0b0c0f" opacity=".82"/>${i >= 4 ? '<path d="M12 10.200 14.300 14.100H9.700z" fill="' + r.c + '"/>' : ""}</svg>`; };
   const rankTag = (i, size = 14) => `<span class="rk-tag" style="--rk:${RANKS[i].c}">${rankIcon(i, size)}${RANKS[i].n}</span>`;
-  const avatar = (addr, size = 72) => { const h = parseInt((addr || "0x0").slice(2, 8), 16) || 0, a = h % 360, b = (a + 70 + (h >> 8) % 120) % 360; return `<span class="ava" style="width:${size}px;height:${size}px;background:radial-gradient(circle at 30% 25%, hsl(${b} 85% 70%), transparent 55%), linear-gradient(135deg, hsl(${a} 70% 45%), hsl(${b} 75% 30%))"></span>`; };
+ const avatar = (addr, size = 72) => `<span class="ava anon" style="width:${size}px;height:${size}px"><svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true"><rect width="64" height="64" fill="#2a2d33"/><circle cx="32" cy="25" r="11.500" fill="#8b9099"/><path d="M10 64c1.800-13.500 10.600-21 22-21s20.200 7.500 22 21z" fill="#8b9099"/></svg></span>`;
   const usdOf = (wei) => (S.usd ? Math.round(Number(ethers.formatEther(wei)) * S.usd).toLocaleString("en-US") : "");
   const boostRank = (m) => { if (paidUntilOf(m)) return 0; const i = S.markets.filter((x) => statusOf(x) === "open" && !paidUntilOf(x)).sort(byStake).findIndex((x) => x.id === m.id); return i >= 0 && i < 3 ? i + 1 : 0; };
 
@@ -593,6 +594,7 @@
       const cutoff = nowS() - DAY, heat = new Map();
       for (const f of feed) if (f.time >= cutoff) heat.set(f.marketId, (heat.get(f.marketId) || 0n) + f.eth);
       S.heat = heat;
+      S.active = activeCount(feed);
       if (S.account) {
         const a = await api.loadAccount(S.account, markets.length);
         S.eth = a.eth; S.creatorFees = a.creatorFees; S.positions = a.positions; S.rec = a.rec;
@@ -766,7 +768,8 @@
     const gas = n.gas != null ? Number(ethers.formatUnits(n.gas, "gwei")) : null;
     return `
       <div class="sb-l">
-        <span class="sb-i" title="${t("tradersN")}">${I.user}<span class="num">${LIVE && S.loaded ? compact(S.info.accountCount) : "—"}</span></span>
+        <span class="sb-i" title="${t("tradersN")}">${I.user}<span class="num live-n" data-n="traders">${LIVE && S.loaded ? compact(S.info.accountCount) : "—"}</span></span>
+        <span class="sb-i" title="${t("sbActiveTip")}"><i class="sb-dot"></i><span class="num live-n" data-n="active">${LIVE && S.loaded ? S.active : "—"}</span><span class="dim">${t("sbActive")}</span></span>
         <span class="sb-i" title="Gas">${I.gas}<span class="num">${gas == null ? "—" : gas < 0.01 ? gas.toFixed(4) : gas.toFixed(2)}</span><span class="dim">${t("sbGas")}</span></span>
         <span class="sb-sep"></span>
         ${st}
@@ -784,7 +787,23 @@
       </div>`;
   }
   const compact = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n));
-  function paintStatus() { const el = $("#sbar"); if (el) el.innerHTML = statusHtml(); }
+  function paintStatus() {
+    const el = $("#sbar"); if (!el) return;
+    const prev = {}; el.querySelectorAll(".live-n").forEach((n) => (prev[n.dataset.n] = n.textContent));
+    el.innerHTML = statusHtml();
+    el.querySelectorAll(".live-n").forEach((n) => { if (prev[n.dataset.n] != null && prev[n.dataset.n] !== n.textContent) { n.classList.add("bump"); setTimeout(() => n.classList.remove("bump"), 900); } });
+  }
+  // light poll for the status bar: total traders, wallets active in the last 15 min, gas, block
+  async function pollLive() {
+    if (!LIVE || document.hidden) return refreshNet();
+    try {
+      const [info, feed] = await Promise.all([api.loadInfo(), api.loadFeed(200)]);
+      S.info = { ...S.info, accountCount: info.accountCount, totalTrades: info.totalTrades, totalVolume: info.totalVolume };
+      S.active = activeCount(feed);
+    } catch {}
+    refreshNet();
+  }
+  const activeCount = (feed) => { const cut = nowS() - 15 * 60, w = new Set(); for (const f of feed) if (f.time >= cut) w.add(f.trader.toLowerCase()); for (const m of S.markets) if (m.createdAt >= cut) w.add(m.creator.toLowerCase()); return w.size; };
 
   // ═════════════════════════════ pages ═════════════════════════════
   const openMarkets = () => S.markets.filter((m) => statusOf(m) === "open");
@@ -975,8 +994,10 @@
   const ageShort = (sec) => { const a = Math.max(0, nowS() - sec); return a < 60 ? a + "s" : a < 3600 ? Math.floor(a / 60) + "m" : a < 86400 ? Math.floor(a / 3600) + "h" : Math.floor(a / 86400) + "d"; };
   const COLS = ["new", "mid", "old"];
   const EMPTY_F = { ageMin: "", ageMax: "", devMin: "", devMax: "", trMin: "", volMin: "", stakeMin: "", pMin: "", pMax: "" };
-  const colDefault = () => ({ q: "", open: false, f: { ...EMPTY_F }, p: 0, presets: ["0.005", "0.01", "0.05"] });
-  S.cols = (() => { try { const j = JSON.parse(LS.get("callit.cols") || "null"); if (j && j.new) { for (const k of COLS) { j[k] = { ...colDefault(), ...j[k], open: false, f: { ...EMPTY_F, ...(j[k].f || {}) } }; } return j; } } catch {} return { new: colDefault(), mid: colDefault(), old: colDefault() }; })();
+  const AGE_DEF = { new: { ageMax: String(BOARD.newMinutes) }, mid: { ageMin: String(BOARD.newMinutes), ageMax: String(BOARD.midMinutes) }, old: { ageMin: String(BOARD.midMinutes) } };
+  const colF = (key) => ({ ...EMPTY_F, ...AGE_DEF[key] });
+  const colDefault = (key) => ({ q: "", open: false, f: colF(key), v: 2 });
+  S.cols = (() => { try { const j = JSON.parse(LS.get("callit.cols") || "null"); if (j && j.new) { for (const k of COLS) { const old = j[k] || {}; j[k] = old.v === 2 ? { ...colDefault(k), ...old, open: false, f: { ...colF(k), ...(old.f || {}) } } : colDefault(k); } return j; } } catch {} return { new: colDefault("new"), mid: colDefault("mid"), old: colDefault("old") }; })();
   const saveCols = () => LS.set("callit.cols", JSON.stringify(S.cols));
   const devCount = () => { const c = new Map(); for (const m of S.markets) { const k = m.creator.toLowerCase(); c.set(k, (c.get(k) || 0) + 1); } return c; };
   function colList(key) {
@@ -987,12 +1008,9 @@
     return S.markets.filter((m) => {
       if (statusOf(m) !== "open") return false;
       const age = (now - m.createdAt) / 60;
-      if (key === "new" && age >= a) return false;
-      if (key === "mid" && (age < a || age >= b)) return false;
-      if (key === "old" && age < b) return false;
       if (S.ui.cat !== "all" && m.category !== S.ui.cat) return false;
       if (ageMin != null && age < ageMin) return false;
-      if (ageMax != null && age > ageMax) return false;
+      if (ageMax != null && age >= ageMax) return false;
       const d = dev.get(m.creator.toLowerCase()) || 0;
       if (devMin != null && d < devMin) return false;
       if (devMax != null && d > devMax) return false;
@@ -1007,10 +1025,7 @@
   }
   function boardRow(m, key) {
     const h = heatOf(m), br = boostRank(m), d = devCount().get(m.creator.toLowerCase()) || 0;
-    const C = key ? S.cols[key] : null, qb = C ? parseAmount(C.presets[C.p]) : null;
-    const btn = (side) => qb && key
-      ? `<button class="${side === "yes" ? "y" : "n"}" data-act="qbuy" data-id="${m.id}" data-side="${side}" data-col="${key}" ${S.busy ? "disabled" : ""}>${I.bolt}${t(side)} <span class="num">${C.presets[C.p]}</span></button>`
-      : `<a class="${side === "yes" ? "y" : "n"}" href="#/market/${m.id}" data-act="pick" data-side="${side}">${t(side)}</a>`;
+    const btn = (side) => `<a class="${side === "yes" ? "y" : "n"}" href="#/market/${m.id}" data-act="pick" data-side="${side}">${t(side)}</a>`;
     return `
       <article class="row${br ? " boosted" : ""}">
         ${thumb(m, "row-img")}
@@ -1045,7 +1060,7 @@
   }
   function colFilters(key) {
     const f = S.cols[key].f;
-    const fld = (k, label, ph) => `<label><span>${label}</span><input data-cf="${key}" data-k="${k}" inputmode="decimal" placeholder="${ph}" value="${esc(f[k])}"></label>`;
+    const fld = (k, label, ph) => `<label><span>${label}</span><input id="cf-${key}-${k}" data-cf="${key}" data-k="${k}" inputmode="decimal" placeholder="${ph}" value="${esc(f[k])}"></label>`;
     return `<div class="col-fp">
       ${fld("ageMin", t("fAgeMin"), "0")}${fld("ageMax", t("fAgeMax"), "∞")}
       ${fld("devMin", t("fDevMin"), "0")}${fld("devMax", t("fDevMax"), "∞")}
@@ -1055,16 +1070,14 @@
       <div class="col-fp-btns"><button class="btn sm" data-act="creset" data-col="${key}">${t("fReset")}</button><button class="btn primary sm" data-act="cfilters" data-col="${key}">${t("fApply")}</button></div>
     </div>`;
   }
-  const activeFilters = (key) => Object.values(S.cols[key].f).filter((v) => v !== "").length;
-  function colHtml(key, title, sub) {
+  const activeFilters = (key) => { const d = colF(key), f = S.cols[key].f; return Object.keys(f).filter((k) => f[k] !== d[k]).length; };
+  function colHtml(key, title) {
     const C = S.cols[key], nf = activeFilters(key), count = LIVE && S.loaded ? colList(key).length : key === "new" && !LIVE ? DEFAULTS.length : 0;
     return `<section class="col" data-col="${key}">
       <header>
-        <div class="col-t"><h2>${title}<span class="num" id="cc-${key}">${count}</span></h2><p>${sub}</p></div>
+        <div class="col-t"><h2>${title}<span class="num" id="cc-${key}">${count}</span></h2></div>
         <div class="col-tools">
           <label class="col-search">${I.search}<input id="cs-${key}" data-cs="${key}" placeholder="${t("colSearch")}" value="${esc(C.q)}" autocomplete="off"></label>
-          <label class="col-qb" title="${t("colQb")}">${I.bolt}<input id="cq-${key}" data-cq="${key}" inputmode="decimal" value="${esc(C.presets[C.p])}" autocomplete="off"><span class="eth">${I.eth}</span></label>
-          <div class="col-p">${[0, 1, 2].map((i) => `<button data-act="cpreset" data-col="${key}" data-i="${i}" aria-pressed="${C.p === i}">P${i + 1}</button>`).join("")}</div>
           <button class="col-fbtn${C.open ? " on" : ""}" data-act="cfilters" data-col="${key}" title="${t("colFilters")}">${I.sliders}${nf ? `<i class="num">${nf}</i>` : ""}</button>
         </div>
       </header>
@@ -1074,7 +1087,7 @@
   }
   function gridHtml() {
     const a = String(BOARD.newMinutes), b = String(BOARD.midMinutes);
-    return `<div class="board full">${colHtml("new", t("colNew"), t("colNewSub", { a }))}${colHtml("mid", t("colMid"), t("colMidSub", { a, b }))}${colHtml("old", t("colOld"), t("colOldSub", { b }))}</div>`;
+    return `<div class="board full">${colHtml("new", t("colNew"))}${colHtml("mid", t("colMid"))}${colHtml("old", t("colOld"))}</div>`;
   }
   function repaintCol(key) {
     const body = $("#cb-" + key), cc = $("#cc-" + key);
@@ -1775,6 +1788,8 @@
     const changed = key !== lastRoute;
     if (changed) {
       lastRoute = key;
+      document.documentElement.classList.remove("calm");
+      clearTimeout(onRoute._calm); onRoute._calm = setTimeout(() => document.documentElement.classList.add("calm"), 1400);
       S.ui.err = ""; S.ui.confirm = null;
       if (r.name === "market" && S.ui._for !== r.id) { S.ui.amount = ""; S.ui.take = ""; S.ui.tab = "buy"; S.ui._for = r.id; }
       window.scrollTo(0, 0);
@@ -1874,15 +1889,7 @@
     },
     tour() { Tour.start(); },
     cfilters(el) { const k = el.dataset.col; S.cols[k].open = !S.cols[k].open; saveCols(); $("#grid").innerHTML = gridHtml(); },
-    creset(el) { const k = el.dataset.col; S.cols[k].f = { ...EMPTY_F }; saveCols(); $("#grid").innerHTML = gridHtml(); },
-    cpreset(el) { const k = el.dataset.col; S.cols[k].p = Number(el.dataset.i); saveCols(); $("#grid").innerHTML = gridHtml(); },
-    async qbuy(el) {
-      if (!S.account) { toast(t("qbNeedWallet"), "", true); return connect(); }
-      const m = marketById(Number(el.dataset.id)), C = S.cols[el.dataset.col], amt = parseAmount(C.presets[C.p]), isYes = el.dataset.side === "yes";
-      if (!m || !amt) return;
-      const q = quoteBuy(m, isYes, amt);
-      await act("trade", () => api.send("buy", [m.id, isYes, (q.shares * (10000n - SLIPPAGE_BPS)) / 10000n, ""], amt), t("qbDone", { side: t(isYes ? "yes" : "no"), amt: C.presets[C.p] }));
-    },
+    creset(el) { const k = el.dataset.col; S.cols[k].f = colF(k); saveCols(); $("#grid").innerHTML = gridHtml(); },
     freset() { S.ui.f = { traders: "", vol: "", stake: "" }; S.ui.q = ""; S.ui.cat = "all"; S.ui.state = "open"; S.ui.sort = "featured"; render(); },
     async copyca(el) {
       if (!CA) return;
@@ -1930,7 +1937,6 @@
     else if (el.dataset.in === "rw") { S.ui.rw = Number(el.value); $("#rwVol").textContent = el.value; $("#rwEarn").textContent = rwEarn(); }
     else if (el.dataset.in === "q" && !LIVE) { S.ui.q = el.value; $("#grid").innerHTML = gridHtml(); }
     else if (el.dataset.cs) { S.cols[el.dataset.cs].q = el.value; repaintCol(el.dataset.cs); }
-    else if (el.dataset.cq) { const C = S.cols[el.dataset.cq]; C.presets[C.p] = el.value.replace(",", "."); saveCols(); repaintCol(el.dataset.cq); }
     else if (el.dataset.cf) { S.cols[el.dataset.cf].f[el.dataset.k] = el.value.trim().replace(",", "."); saveCols(); repaintCol(el.dataset.cf); const b = document.querySelector(`[data-col="${el.dataset.cf}"] .col-fbtn`); if (b) { const n = activeFilters(el.dataset.cf); b.innerHTML = I.sliders + (n ? `<i class="num">${n}</i>` : ""); } }
     else if (el.dataset.in === "manual") S.dep.manual = el.value;
     else if (el.dataset.in === "rwname") { S.rw.name = el.value.toLowerCase(); S.rw.err = ""; }
@@ -1991,5 +1997,6 @@
     if (LIVE && LS.get("grillzv.connected")) { try { S.account = await Wallet.silent(); } catch {} }
     await refresh();
     setInterval(() => { if (!document.hidden && !S.busy) refresh(); }, 15000);
+    setInterval(pollLive, 5000);
   })();
 })();
