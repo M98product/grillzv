@@ -179,9 +179,22 @@ contract GrillzvMarkets {
         _lock = 1;
     }
 
-    constructor() {
+    /// @notice Deploys the protocol and, optionally, opens a first set of markets in the same
+    ///         transaction (`msg.value` is split evenly between them). Pass empty arrays for none.
+    constructor(string[] memory questions, string[] memory descriptions, string[] memory categories, uint40[] memory closeTimes)
+        payable
+    {
         owner = msg.sender;
         emit OwnershipTransferred(address(0), msg.sender);
+        uint256 n = questions.length;
+        if (n > 20 || descriptions.length != n || categories.length != n || closeTimes.length != n) revert BadParams();
+        if (n == 0) {
+            if (msg.value != 0) revert BadParams();
+            return;
+        }
+        uint256 each = msg.value / n;
+        if (each * n != msg.value) revert BadParams();
+        for (uint256 i = 0; i < n; i++) _create(questions[i], descriptions[i], categories[i], "", closeTimes[i], each);
     }
 
     // ───────────────────────────── create ─────────────────────────────
@@ -215,9 +228,9 @@ contract GrillzvMarkets {
     }
 
     function _create(
-        string calldata question,
-        string calldata description,
-        string calldata category,
+        string memory question,
+        string memory description,
+        string memory category,
         string memory imageURI,
         uint40 closeTime,
         uint256 value

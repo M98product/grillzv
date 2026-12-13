@@ -12,7 +12,7 @@ const YES = 1, NO = 2, INVALID = 3;
 let signers, owner;
 async function deploy() {
   const f = new ethers.ContractFactory(artifact.abi, artifact.bytecode, owner);
-  const c = await f.deploy();
+  const c = await f.deploy([], [], [], []);
   await c.waitForDeployment();
   return c;
 }
@@ -162,6 +162,21 @@ test("batch creation splits liquidity evenly", async () => {
   await reverts(c.connect(creator).createMarkets(qs, ["r1", "r2"], ["a", "b", "c"], [close, close, close], { value: E("0.3") }), "BadParams");
   await reverts(c.connect(creator).createMarkets(qs, ["", "", ""], ["", "", ""], [close, close, close], { value: 1000n }), "BadParams");
   await assertSolvent(c, [creator.address]);
+});
+
+test("constructor can open the first markets in the deployment transaction", async () => {
+  const f = new ethers.ContractFactory(artifact.abi, artifact.bytecode, owner);
+  const close = (await now()) + 3600;
+  const c = await f.deploy(["Launch question number one?", "Launch question number two?"], ["r1", "r2"], ["Crypto", "World"], [close, close], { value: E("0.02") });
+  await c.waitForDeployment();
+  assert.equal(await c.marketCount(), 2n);
+  const m = await c.getMarket(1);
+  assert.equal(m.creator, owner.address);
+  assert.equal(m.liquidity, E("0.01"));
+  assert.equal(m.priceYes, E("0.5"));
+  await (await c.connect(signers[2]).buy(1, true, 0, "", { value: E("0.01") })).wait();
+  await assertSolvent(c, [owner.address]);
+  assert.equal(await c.owner(), owner.address);
 });
 
 test("fuzz: solvency holds through random trading, every outcome pays out", async () => {

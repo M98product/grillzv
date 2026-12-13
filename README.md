@@ -30,14 +30,12 @@ Tant qu'aucune adresse de contrat n'est renseignée dans `web/config.js`, il ind
 | Explorateur | https://explorer.testnet.chain.robinhood.com | https://robinhoodchain.blockscout.com |
 | Faucet | https://faucet.testnet.chain.robinhood.com | — |
 
-**Le plus simple — depuis le site :** ouvre le site, clique « Deploy the contract », puis
-connecte ton wallet (MetaMask, Robinhood Wallet…), récupère de l'ETH de test au faucet, clique « Déployer ».
-Le site ajoute le réseau à ton wallet tout seul.
+**Le plus simple — depuis le site :** ouvre `/#/launch`, connecte ton wallet (MetaMask, Robinhood Wallet…), prends de l'ETH de test au faucet si besoin, clique « Launch ». **Une seule transaction** déploie le contrat et ouvre les questions par défaut.
 
-**Ou en ligne de commande :**
+**Ou en ligne de commande** (même chose, une transaction) :
 
 ```bash
-PRIVATE_KEY=0x... npm run deploy:testnet
+PRIVATE_KEY=0x... npm run deploy:testnet      # LIQ=0.005 ETH par marché, SEED=0 pour n'ouvrir aucun marché
 ```
 
 Dans les deux cas, colle ensuite l'adresse obtenue dans `web/config.js` :
@@ -48,11 +46,7 @@ contracts: { 46630: "0xTonAdresse", 4663: "" },
 
 ### Questions par défaut
 
-`web/config.js` contient une liste `defaultMarkets` (8 questions avec leurs règles et dates). Ce ne sont pas des marchés tant qu'elles ne sont pas ouvertes on-chain :
-
-- page « Deploy », étape 4 : ouvre toutes les questions en une transaction (liquidité au choix, 0,005 ETH par marché par défaut) ;
-- ou `CONTRACT=0x... PRIVATE_KEY=0x... npm run seed:testnet` ;
-- elles sont aussi proposées en un clic sur la page d'accueil et la page « Create ».
+`web/config.js` contient une liste `defaultMarkets` (8 questions avec règles et dates). Avant le lancement, le site les affiche avec l'étiquette « Opens at launch ». Au lancement, elles deviennent de vrais marchés, dans la même transaction que le déploiement.
 
 Le wallet qui déploie devient **l'admin** : lui seul déclare les résultats et retire les frais protocole.
 
