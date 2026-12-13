@@ -1,8 +1,8 @@
 {
-  "name": "callit",
+  "name": "quorum",
   "version": "1.0.0",
   "private": true,
-  "description": "Callit — marchés de prédiction en ETH sur Robinhood Chain",
+  "description": "Quorum — marchés de prédiction en ETH sur Robinhood Chain",
   "scripts": {
     "web": "node scripts/serve.js",
     "compile": "node scripts/compile.js",
@@ -16,8 +16,10 @@
     "seed:mainnet": "node scripts/seed.js mainnet"
   },
   "devDependencies": {
-    "ethers": "^6.17.0",
     "hardhat": "^2.22.0",
     "solc": "0.8.28"
+  },
+  "dependencies": {
+    "ethers": "^6.17.0"
   }
 }

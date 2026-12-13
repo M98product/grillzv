@@ -632,7 +632,10 @@
     // wallets that only picked a username (never traded) come from the rewards contract's events
     let extra = [];
     if (hubRead) {
-      try { const c = new ethers.Contract(HUB, HUB_ABI, netProvider); extra = (await scanLogs(c, c.filters.NameSet())).map((l) => l.args[0]); } catch (e) { console.warn("names", e); }
+      try {
+        if (Site.on()) { const j = await Site.api("op=all"); (j.profiles || []).sort((a, b) => a.joined - b.joined).forEach((p) => { Site.cache.set(p.addr, p); extra.push(ethers.getAddress(p.addr)); }); }
+        else { const c = new ethers.Contract(HUB, HUB_ABI, netProvider); extra = (await scanLogs(c, c.filters.NameSet())).map((l) => l.args[0]); }
+      } catch (e) { console.warn("names", e); }
     }
     const seen = new Set(addrs.map((a) => a.toLowerCase()));
     if (S.account) extra.push(S.account);
@@ -665,7 +668,7 @@
       ${waiting.length ? waiting.map((m) => `<a class="ad-q" href="#/market/${m.id}">${esc(m.question)}<span class="dim">${t("ended")} ${fmtDate(m.closeTime)}</span></a>`).join("") : `<p class="soft">${t("nothingToResolve")}</p>`}</div>`;
   }
   function adminAvatarsHtml() {
-    if (AVATARS && !AD.avNew) return "";
+    if (Site.on() || (AVATARS && !AD.avNew)) return "";
     const a = AD.avNew || "";
     return `<div class="ad-card${a ? "" : " warn"}"><h3>Profile pictures</h3>
       ${a ? `<p>Contract deployed. Put this address in <code>avatars</code> in config.js (or send it to me) so everyone sees the photos. On this browser they already work.</p><code class="addr">${esc(a)}</code><button class="btn primary sm" data-act="copyv" data-v="${esc(a)}">${t("copy")}</button>`
@@ -673,6 +676,7 @@
   }
   const UP = (() => { try { return JSON.parse(LS.get("quorum.up")) || {}; } catch { return {}; } })();
   function adminAutoHtml() {
+    if (Site.on()) return `<div class="ad-card"><h3>Profiles and XP</h3><p>Usernames, photos, referrals, XP and ranks are saved by the site: free for everyone, no wallet fee. XP from trades is counted automatically.</p></div>`;
     if (!isOwner() && !UP.markets) return "";
     if (AD.auto && AD.auto.v2) {
       const a = AD.auto;
@@ -702,7 +706,7 @@
     } finally { AD.busy = ""; AD.upStep = 0; render(); }
   }
   function adminVaultHtml() {
-    if (!S.hub.on || AD.v2 === false) return "";
+    if (!S.hub.on || AD.v2 === false || Site.on()) return "";
     const V = AD.vault;
     if (!VAULT) {
       const a = AD.vNew || "";
@@ -806,7 +810,7 @@
   async function adminTx(label, method, args, after) {
     if (!adminCan()) throw new Error("Only the rewards contract owner can do this.");
     AD.busy = label; render();
-    try { await Hub.send(method, args); toast("Saved on-chain"); if (after) after(); }
+    try { await Hub.send(method, args); toast(Site.on() ? "Saved" : "Saved on-chain"); if (after) after(); }
     finally { AD.busy = ""; await loadAdmin(true); S.rwAt = 0; if (same(AD.sel, S.account) && hubRead) { try { Object.assign(S.hub, await Hub.load(S.account)); } catch {} } render(); }
   }
   async function adminImport() {
@@ -1193,7 +1197,53 @@
   }
   const api = LIVE ? chainBackend() : null;
   const netProvider = new ethers.JsonRpcProvider(CHAIN.rpc, CHAIN_ID, { staticNetwork: true });
-  const hubRead = HUB ? new ethers.Contract(HUB, HUB_ABI, netProvider) : null;
+  const hubChain = HUB ? new ethers.Contract(HUB, HUB_ABI, netProvider) : null;
+  // Profiles, referrals and admin XP live in the site's database when it is connected (free, no gas):
+  // users sign a message instead of paying for a transaction. XP from trades is still read from the chain.
+  const Site = (() => {
+    const cache = new Map(); let st = null;
+    const api = (qs) => fetch("/api/q?" + qs).then((r) => r.json());
+    const ready = LIVE ? api("op=status").then((j) => (st = j && j.on ? j : { on: false })).catch(() => (st = { on: false })) : Promise.resolve((st = { on: false }));
+    ready.then((x) => { S.site = !!x.on; if (x.on) { PFP.clear(); S.rwAt = 0; } });
+    const mRead = () => new ethers.Contract(ADDRESS, ABI, netProvider);
+    async function get(addrs, fresh) {
+      const list = [...new Set(addrs.map((a) => a.toLowerCase()))], need = list.filter((a) => fresh || !cache.has(a));
+      for (let i = 0; i < need.length; i += 100) { const j = await api("op=get&a=" + need.slice(i, i + 100).join(",")); (j.profiles || []).forEach((p) => cache.set(p.addr, p)); }
+      return list.map((a) => cache.get(a) || { addr: a, name: "", referrer: "", refs: 0, bonus: 0, boost: 0, pv: "" });
+    }
+    async function post(op, prefix, data) {
+      const signer = await Wallet.signer(), ts = Math.floor(Date.now() / 1000), body = JSON.stringify(data);
+      const sig = await signer.signMessage(`${prefix}\nTime: ${ts}\nData: ${ethers.sha256(ethers.toUtf8Bytes(body))}`);
+      const r = await fetch("/api/q", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op, data: body, ts, sig }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || "The site could not save this.");
+      return { hash: "" };
+    }
+    const hub = {
+      owner: async () => ethers.getAddress(st.admin),
+      levelTable: async () => [0, 100, 300, 700, 1500, 3000, 6000, 12000],
+      profileCount: async () => st.count || 0,
+      namesOf: async (list) => (await get(list)).map((p) => p.name),
+      addressOf: async (name) => { const j = await api("op=name&n=" + encodeURIComponent(name.toLowerCase())); return j.addr ? ethers.getAddress(j.addr) : ethers.ZeroAddress; },
+      boostPct: async (a) => (await get([a]))[0].boost,
+      bonusXp: async (a) => (await get([a]))[0].bonus,
+      profileOf: async (a) => {
+        const [[p], acc] = await Promise.all([get([a]), mRead().accounts(a).catch(() => null)]);
+        const xp = (acc ? Number(acc.marketsCreated) * 100 + Number(acc.trades) * 10 + Number(acc.volume / 10n ** 16n) + Number(acc.creatorVolume / 10n ** 16n) * 2 : 0) + p.refs * 150 + p.bonus;
+        return { name: p.name, referrer: p.referrer || ethers.ZeroAddress, referrals: p.refs, xp, level: rankOfXp(xp) + 1 };
+      },
+    };
+    const send = (method, args) => {
+      const m = { setName: () => post("set", "Quorum: update my profile", { name: args[0], ref: args[1] && args[1] !== ethers.ZeroAddress ? args[1] : "" }),
+        adminSetName: () => post("admin", "Quorum admin action", { target: args[0], name: args[1] }),
+        addXp: () => post("admin", "Quorum admin action", { target: args[0], addBonus: Number(args[1]) }),
+        setBonusXp: () => post("admin", "Quorum admin action", { target: args[0], bonus: Number(args[1]) }),
+        setBoost: () => post("admin", "Quorum admin action", { target: args[0], boost: Number(args[1]) }) }[method];
+      if (!m) throw new Error("Not available");
+      return m().then((r) => { cache.delete(String(args[0]).toLowerCase()); if (S.account) cache.delete(S.account.toLowerCase()); return r; });
+    };
+    return { ready, get, post, hub, send, api, cache, on: () => !!(st && st.on), clear: (a) => cache.delete(a.toLowerCase()) };
+  })();
+  const hubRead = HUB || LIVE ? new Proxy({}, { get: (_, m) => m === "then" || typeof m !== "string" ? undefined : async (...args) => { const x = await Site.ready; if (x.on) return Site.hub[m](...args); if (!hubChain) throw new Error("no rewards contract"); return hubChain[m](...args); } }) : null;
   // ── profile pictures (on-chain, QuorumAvatars): fetched in batches, cached as blob URLs
   const AV_ABI = window.AVATARS_ABI, AV_BYTECODE = window.AVATARS_BYTECODE;
   const V_ABI = window.VAULT_ABI, V_BYTECODE = window.VAULT_BYTECODE;
@@ -1213,7 +1263,7 @@
   let pfpT = null;
   const sniff = (b) => (b[0] === 0x89 ? "image/png" : b[0] === 0xff ? "image/jpeg" : b[0] === 0x47 ? "image/gif" : "image/webp");
   function pfpUrl(a) {
-    if (!a || !avRead) return "";
+    if (!a || !(avRead || Site.on())) return "";
     const k = a.toLowerCase();
     if (PFP.has(k)) return PFP.get(k);
     pfpWant.add(k); clearTimeout(pfpT); pfpT = setTimeout(pfpFetch, 80);
@@ -1224,6 +1274,11 @@
     if (!list.length) return;
     list.forEach((k) => PFP.set(k, ""));
     let changed = false;
+    if (Site.on()) {
+      try { (await Site.get(list)).forEach((p) => { if (p.pv) { PFP.set(p.addr, "/api/q?op=pfp&a=" + p.addr + "&v=" + p.pv); changed = true; } }); } catch (e) { console.warn("avatars", e); list.forEach((k) => PFP.delete(k)); }
+      if (changed) render();
+      return;
+    }
     for (let i = 0; i < list.length; i += 20) {
       const part = list.slice(i, i + 20);
       try {
@@ -1250,13 +1305,14 @@
   }
   function pickPfp() {
     if (!S.account) return toast(t("pfConnect"), "", true);
-    if (!AVATARS) return toast(isAdmin() ? "Turn on profile pictures in the Admin tab first." : "Profile pictures are coming soon.", "", true);
+    if (!AVATARS && !Site.on()) return toast(isAdmin() ? "Turn on profile pictures in the Admin tab first." : "Profile pictures are coming soon.", "", true);
     const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/png,image/jpeg,image/webp,image/gif";
     inp.onchange = async () => {
       const f = inp.files && inp.files[0]; if (!f) return;
       try {
         const blob = await makePfp(f), bytes = new Uint8Array(await blob.arrayBuffer());
         const res = await act("pfp", async () => {
+          if (Site.on()) { let b = ""; bytes.forEach((x) => (b += String.fromCharCode(x))); const r = await Site.post("set", "Quorum: update my profile", { pfp: btoa(b) }); Site.clear(S.account); return r; }
           const signer = await Wallet.signer(), c = new ethers.Contract(AVATARS, AV_ABI, signer);
           const tx = await sendTx(signer, await c.setAvatar.populateTransaction(bytes));
           toast(t("sent"), txUrl(tx.hash)); await tx.wait(); return { hash: tx.hash };
@@ -1283,6 +1339,7 @@
       list.forEach((a, i) => S.names.set(a, out[i] || ""));
     },
     async send(method, args, value) {
+      if (Site.on()) return Site.send(method, args);
       const signer = await Wallet.signer();
       const c = new ethers.Contract(HUB, HUB_ABI, signer);
       const tx = await sendTx(signer, await c[method].populateTransaction(...args, value ? { value } : {}));
@@ -1304,7 +1361,7 @@
     info: { owner: "", minLiquidity: 10n ** 15n, creatorFeeBps: 100, protocolFeeBps: 100, protocolFees: 0n, totalVolume: 0n, totalTrades: 0, accountCount: 0 },
     feed: [], heat: new Map(), // marketId -> ETH traded in the last 24h
     trades: {}, takes: {}, leaders: null, homeTakes: [],
-    hub: { on: !!HUB, paid: new Map(), profile: null, table: null, count: 0 },
+    hub: { on: !!HUB || LIVE, paid: new Map(), profile: null, table: null, count: 0 },
     names: new Map(), usd: 0, eur: 0, cur: LS.get("callit.cur") === "ETH" ? "ETH" : "EUR", nActive: 0, pfTab: LS.get("callit.pftab") === "wallets" ? "wallets" : "spot", active: null, ext: null, accFor: null, hubFor: null, ids: new Map(), idsN: 0, rwAt: 0, rwBusy: null, net: { ok: null, gas: null, block: 0 },
     rw: { name: "", err: "", edit: false }, rwTab: "rewards", refs: null, series: null, lb: null,
     ui: { f: { traders: "", vol: "", stake: "" }, rw: 50, cat: "all", q: "", sort: "featured", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
@@ -1402,6 +1459,13 @@
     if (!S.account) { S.refs = null; S.series = null; return; }
     // referral history from the contract's events
     try {
+      if (Site.on()) {
+        const j = await Site.api("op=refs&a=" + S.account), list = (j.refs || []).map((a) => ethers.getAddress(a));
+        const [ps, xps] = await Promise.all([Site.get(list), Promise.all(list.map((a) => hubRead.profileOf(a).then((p) => Number(p.xp)).catch(() => 0)))]);
+        await Hub.names(list);
+        S.refs = { ok: true, rows: list.map((a, i) => ({ addr: a, time: ps[i].joined, xp: xps[i] })).reverse() };
+        throw { skip: true };
+      }
       const c = new ethers.Contract(HUB, HUB_ABI, netProvider);
       const ck = "callit.refs." + HUB.toLowerCase() + "." + S.account.toLowerCase();
       let cache = { block: FROM_BLOCK - 1, rows: [] }; try { cache = JSON.parse(LS.get(ck)) || cache; } catch {}
@@ -1413,7 +1477,7 @@
       const xps = await Promise.all(all.map((x) => hubRead.profileOf(x.addr).then((p) => Number(p.xp)).catch(() => 0)));
       await Hub.names(all.map((x) => x.addr));
       S.refs = { ok: true, rows: all.map((x, i) => ({ ...x, xp: xps[i] })) };
-    } catch (e) { console.error(e); S.refs = { ok: false, rows: [] }; }
+    } catch (e) { if (!e || !e.skip) { console.error(e); S.refs = { ok: false, rows: [] }; } }
     // creator earnings over the last 14 days, from trades on your markets
     try {
       const mine = S.markets.filter((m) => same(m.creator, S.account) && m.tradeCount > 0).slice(-12);
@@ -2340,7 +2404,7 @@
   function pageRewards() {
     const tab = S.rwTab, H = S.hub, P = H.profile;
     const tabs = `<div class="rw-tabs">${[["rewards", t("rTabRewards")], ["board", t("rTabBoard")], ["ranks", t("rTabRanks")]].map(([k, l]) => `<button data-act="rwtab" data-v="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>`;
-    const vOk = S.vault && S.vault.pts > 0 && S.vault.rate > 0n && S.vault.bal >= S.vault.rate;
+    const vOk = !Site.on() && S.vault && S.vault.pts > 0 && S.vault.rate > 0n && S.vault.bal >= S.vault.rate;
     const claimAll = LIVE && S.account ? `<button class="btn claim-all" data-act="claimall" ${(S.creatorFees === 0n && !vOk) || S.busy ? "disabled" : ""}>${I.eth} ${t("claimAll")}</button>` : "";
     let body = "";
     if (tab === "ranks") {
@@ -2360,7 +2424,7 @@
       const prog = next == null ? 100 : Math.min(100, ((xp - tb[rk]) / (tb[next] - tb[rk])) * 100);
       const rec = S.rec || { marketsCreated: 0, creatorVolume: 0n, creatorEarned: 0n };
       const link = P && P.name ? refLink(P.name) : "";
-      const pts = pointsOf(xp), V = S.vault;
+      const pts = pointsOf(xp), V = Site.on() ? null : S.vault;
       const qs = [];
       const step = (v, s) => (Math.floor(v / s) + 1) * s;
       qs.push(ring(rec.marketsCreated, step(rec.marketsCreated, 3), t("q1", { n: String(step(rec.marketsCreated, 3) - rec.marketsCreated) }), "+" + (step(rec.marketsCreated, 3) - rec.marketsCreated) * 100));
@@ -2388,7 +2452,7 @@
           <div class="card rx-card"><header>${I.chart} ${t("chartTitle")}</header>${earnChart()}</div>
           <div class="card rx-card rx-claim"><header>${I.eth} ${t("claimTitle")}</header>
             <div class="rx-cl">
-              <div class="rx-cl-row"><span class="rx-pill">${I.pts}<b class="num">${(V ? V.pts : pts).toLocaleString("en-US")}</b></span><div><b>XP rewards</b><em>${V ? (V.rate > 0n ? `${V.pts.toLocaleString("en-US")} new points · ${fmtEth(V.amt, 6)} ETH${V.amt > V.bal ? ` (vault holds ${fmtEth(V.bal, 5)})` : ""}` : "Paused by the admin") : "XP rewards open soon"}</em></div>
+              <div class="rx-cl-row" ${Site.on() ? "hidden" : ""}><span class="rx-pill">${I.pts}<b class="num">${(V ? V.pts : pts).toLocaleString("en-US")}</b></span><div><b>XP rewards</b><em>${V ? (V.rate > 0n ? `${V.pts.toLocaleString("en-US")} new points · ${fmtEth(V.amt, 6)} ETH${V.amt > V.bal ? ` (vault holds ${fmtEth(V.bal, 5)})` : ""}` : "Paused by the admin") : "XP rewards open soon"}</em></div>
                 <button class="btn primary sm" data-act="vclaim" ${!V || V.pts === 0 || V.rate === 0n || V.bal < V.rate || S.busy ? "disabled" : ""}>Claim XP</button></div>
               <div class="rx-cl-row"><span class="rx-pill">${I.eth}<b class="num">+${fmtEth(S.creatorFees, 5)}</b></span><div><b>Creator fees</b><em>1% of every trade on your questions</em></div>
                 <button class="btn sm" data-act="wcreator" ${S.creatorFees === 0n || S.busy ? "disabled" : ""}>${t("claimBtn")}</button></div>
@@ -2831,7 +2895,7 @@
     },
     async adrmpfp() {
       if (!AD.sel) return;
-      await act("pfp", async () => { const signer = await Wallet.signer(), c = new ethers.Contract(AVATARS, AV_ABI, signer); const tx = await sendTx(signer, await c.adminRemove.populateTransaction(AD.sel)); await tx.wait(); return { hash: tx.hash }; }, "Picture removed");
+      await act("pfp", async () => { if (Site.on()) return Site.post("admin", "Quorum admin action", { target: AD.sel, rmPfp: true }); const signer = await Wallet.signer(), c = new ethers.Contract(AVATARS, AV_ABI, signer); const tx = await sendTx(signer, await c.adminRemove.populateTransaction(AD.sel)); await tx.wait(); return { hash: tx.hash }; }, "Picture removed");
       PFP.delete(AD.sel.toLowerCase()); render();
     },
     async pftab(el) { S.pfTab = el.dataset.v; LS.set("callit.pftab", S.pfTab); if (route().name !== "portfolio") { location.hash = "#/portfolio"; return; } smooth(render); try { await loadRouteData(false); } catch (e) { console.error(e); } if (route().name === "portfolio") render(); },

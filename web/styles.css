@@ -1386,3 +1386,4 @@ b, strong, th { font-weight: 600; }
 .cal-big .cal-d b::after { content: " trades"; }
 .cal-big .cal-d em { font-size: 17px; font-weight: 600; }
 .cal-tip { margin: 12px 0 0; font-size: 12px; color: #777a8c; }
+.rx-cl-row[hidden] { display: none; }
