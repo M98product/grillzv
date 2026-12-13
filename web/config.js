@@ -1,12 +1,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  Grillzv — site configuration
+//  Callit — site configuration
 //  1. Deploy the contract (the site's "Deploy" page, or `npm run deploy:testnet`)
 //  2. Paste its address below, on the line of the matching network
 //  Until an address is set the site shows "Not deployed": it never displays sample data.
 // ─────────────────────────────────────────────────────────────────────────────
 window.GRILLZV_CONFIG = {
   // Network the site uses: 46630 = Robinhood Chain Testnet, 4663 = Robinhood Chain (mainnet)
-  chainId: 46630,
+  chainId: 4663,
 
   contracts: {
     46630: "", // ← contract address on testnet

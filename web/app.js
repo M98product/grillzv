@@ -1,4 +1,4 @@
-/* Grillzv — prediction markets on Robinhood Chain. No build step: plain JS + ethers v6.
+/* Callit — prediction markets on Robinhood Chain. No build step: plain JS + ethers v6.
    Everything shown on the site is read from the contract; there is no backend and no sample data. */
 (() => {
   "use strict";
@@ -34,7 +34,7 @@
     lede: "Open a Yes / No market on anything, back your take with ETH, and earn {cfee}% of every trade on the markets you create. <b>Built on Robinhood Chain.</b>",
     explore: "Explore markets", createMarket: "Open a market",
     fVolume: "Volume", fMarkets: "Markets", fTraders: "Traders", fLiquidity: "At stake",
-    notLive: "Not deployed", notLiveTitle: "Grillzv isn't live on {net} yet", notLiveSub: "No contract address is configured, so there is nothing to show. Deploy the contract to open the first market.", deployCta: "Deploy the contract",
+    notLive: "Not deployed", notLiveTitle: "Callit isn't live on {net} yet", notLiveSub: "No contract address is configured, so there is nothing to show. Deploy the contract to open the first market.", deployCta: "Deploy the contract",
     localBanner: "<b>Contract saved in this browser only.</b> Paste its address in <code>config.js</code> so every visitor sees it.",
     marketsTitle: "On the grill", marketsSub: "The price of a Yes share is the probability the market gives. A winning share pays 1 ETH.",
     all: "All", search: "Search markets…", sHot: "Hottest", sVolume: "Volume", sNew: "Newest", sEnding: "Ending soon", sLiquidity: "Liquidity",
@@ -43,7 +43,7 @@
     vol: "vol", h24: "in 24h", ends: "Ends", ended: "Ended", closedWait: "Awaiting result", resolved: "Resolved", cancelled: "Cancelled",
     noMarkets: "Nothing on the grill yet", noMarketsSub: "Be the first to ask a question.", noMatch: "No market matches this filter.",
     back: "All markets", by: "by", liquidity: "Liquidity", volume: "Volume", trades: "Trades", tradersN: "Traders", closes: "Closes", fee: "Fee",
-    rules: "Resolution rules", noRules: "The creator gave no rules. The result is declared by the Grillzv admin.",
+    rules: "Resolution rules", noRules: "The creator gave no rules. The result is declared by the Callit admin.",
     takes: "Takes", takesSub: "Opinions with ETH behind them, posted on-chain with a purchase.", noTakes: "No takes yet. Buy a side and say why.",
     staked: "staked", takePh: "Add your take — public, on-chain (optional)", takeLong: "Take is too long (140 bytes max)",
     activity: "Activity", noActivity: "No trades yet.", trader: "Trader", action: "Action", shares: "Shares", amount: "Amount", price: "Yes price", when: "When",
@@ -67,7 +67,7 @@
     adminPanel: "Admin", protoFees: "Protocol fees", toResolve: "To resolve", nothingToResolve: "No market waiting.", view: "View",
     leadTitle: "Leaderboard", leadSub: "Ranked from on-chain activity. Nothing here is curated.", topTraders: "Top traders", topCreators: "Top creators",
     account: "Account", marketsN: "Markets", earned: "Fees earned", volOnMarkets: "Volume on their markets", noLeaders: "No activity yet.", you: "you",
-    deployTitle: "Deploy Grillzv", deploySub: "Three steps to put the contract on {net}.",
+    deployTitle: "Deploy Callit", deploySub: "Three steps to put the contract on {net}.",
     d1: "Connect your wallet", d1p: "This wallet becomes the admin: it declares results and collects protocol fees.",
     d2: "Get test ETH", d2p: "You need a little ETH on {net} to pay gas.", faucet: "Open the faucet", d2main: "You need ETH on {net} to pay gas.",
     d3: "Deploy the contract", d3p: "One transaction. The address is saved in this browser.", deployBtn: "Deploy to {net}", deploying: "Deploying…",
@@ -92,7 +92,7 @@
     verifyTitle: "Verify it yourself", verifySub: "Every number on this page is read live from this contract.", network: "Network", chainId: "Chain ID", tradeFee: "Trade fee", feeSplit: "{c}% creator + {p}% protocol", minLiq: "Minimum liquidity", admin: "Admin", totalTrades: "Trades", notDeployed: "Not deployed yet",
     faqTitle: "Questions",
     faq1: "What does a price mean?", faq1a: "A Yes share at 0.62 ETH means the market gives the outcome about a 62% chance. If you are right, the share pays 1 ETH; if not, 0.",
-    faq2: "Who decides the result?", faq2a: "The Grillzv admin wallet declares Yes, No or Cancelled, following the rules written on the market. That is a trust assumption: read the rules before you trade.",
+    faq2: "Who decides the result?", faq2a: "The Callit admin wallet declares Yes, No or Cancelled, following the rules written on the market. That is a trust assumption: read the rules before you trade.",
     faq3: "What are the fees?", faq3a: "A percentage of each trade, split between the market's creator and the protocol. The exact figures for this contract are shown above and on every market.",
     faq4: "Can I leave before the market closes?", faq4a: "Yes. You can sell your shares back to the market maker at the current price at any time before trading closes.",
     live: "live", ticker: "Latest trades",
@@ -130,12 +130,12 @@
     localBanner: "<b>Only you can see these markets for now.</b> Add the contract address to <code>config.js</code> to make them public.",
     notLiveTitle: "Not launched yet", notLiveSub: "This needs the contract to be live on {net}.", deployCta: "Launch",
     // launch page
-    lTitle: "Launch Grillzv", lSub: "One transaction puts the contract on {net} and opens the {n} first markets.",
+    lTitle: "Launch Callit", lSub: "One transaction puts the contract on {net} and opens the {n} first markets.",
     lNoWallet: "You need a wallet in this browser", lNoWalletP: "A wallet is what signs the launch transaction and pays the network fee. MetaMask is free and takes a minute to set up.", lGetWallet: "Get MetaMask", lRetry: "I installed it",
     lConnect: "Connect wallet", lConnectP: "The wallet you connect becomes the admin. It settles markets and receives the protocol fee.",
     lNoEth: "This wallet has no ETH on {net}", lNoEthP: "You need a little ETH for the liquidity and the network fee. The faucet gives test ETH for free.", lCheck: "Check balance again",
     lLiq: "Liquidity per market (ETH)", lGo: "Launch · {total} ETH + gas", lGoing: "Waiting for the transaction…",
-    lDone: "Grillzv is live", lDoneP: "The contract is deployed and the {n} first markets are open. Right now only this browser knows the address. To make it public, put it in web/config.js (contracts → {id}).",
+    lDone: "Callit is live", lDoneP: "The contract is deployed and the {n} first markets are open. Right now only this browser knows the address. To make it public, put it in web/config.js (contracts → {id}).",
     copy: "Copy address", copied: "Copied", lWhy: "Why do I need a wallet?",
     lWhy1: "The markets are not stored on a server. They live in a contract on Robinhood Chain, and putting a contract there is a transaction someone has to sign and pay for.",
     lWhy2: "That is only needed once, by you. After that anyone can browse the site with no wallet at all. Visitors only connect one when they buy, sell or open a market, because that moves their own ETH.",
@@ -151,8 +151,27 @@
     rTip1: "One clear question with a Yes or No answer nobody can argue about.", rTip2: "A public source that decides the result, written in the rules.", rTip3: "A closing date that is not too far away. People like markets that end.", rTip4: "Enough liquidity that a normal trade does not move the price by 20 points.", rTip5: "Share the link. A market nobody sees does not trade.",
     rTop: "Top creators", rCalc: "Calculator",
     // docs
-    dTitle: "Docs", dSub: "Everything about how Grillzv works, in plain words.",
-    dc1: "What is Grillzv", dc2: "Prices", dc3: "Buying and selling", dc4: "Opening a market", dc5: "Fees", dc6: "Settlement", dc7: "Notes on trades", dc8: "The contract", dc9: "Risks",
+    dTitle: "Docs", dSub: "Everything about how Callit works, in plain words.",
+    dc1: "What is Callit", dc2: "Prices", dc3: "Buying and selling", dc4: "Opening a market", dc5: "Fees", dc6: "Settlement", dc7: "Notes on trades", dc8: "The contract", dc9: "Risks",
+  });
+  Object.assign(T, {
+    heroTagOff: "Coming to Robinhood Chain",
+    opensAtLaunch: "Not open yet", previewNote: "The contract is not live yet. These starter questions can be opened as soon as it is.",
+    hotPre: "Starter questions", hotPreSub: "Nobody has opened these yet. The first person to do it becomes the creator and earns the fee.",
+    featured: "Featured", featuredSub: "Ranked by how much ETH the creator put in. Stake more, show up higher.", sFeatured: "Featured",
+    boosted: "Boosted", stakedBy: "staked by creator",
+    rankHint: "Markets are ranked by this amount. More ETH puts your question higher on the home page and the markets list.",
+    rankNow: "With {amt} ETH your question would be #{rank} of {n} open markets right now.",
+    lSub: "One transaction puts the contract on {net}. After that, people open markets themselves and pay their own network fees.",
+    lNoEthP: "You need a small amount of ETH on {net} to pay the network fee for the launch.",
+    lNoEthMain: "Send some ETH to this wallet on Robinhood Chain (from Robinhood Wallet, or by bridging from Ethereum), then check again.",
+    lLiq: "Open the {n} starter questions too? ETH per question (0 = no)", lGo0: "Launch · network fee only", lGo: "Launch + {n} questions · {total} ETH + gas",
+    lDoneP0: "The contract is deployed. Anyone can open markets now. Right now only this browser knows the address: put it in web/config.js (contracts → {id}) to make it public.",
+    lWhy3: "You don't pay for other people's markets. Whoever opens a question pays its network fee and puts in its liquidity, and {pfee}% of every trade comes to this admin wallet.",
+    caCopy: "Copy contract address", caSoon: "CA soon",
+    fTag: "Ask a question, get paid when people trade it.", fProduct: "Product", fLearn: "Learn", fContract: "Contract", fHowPrices: "How prices work", fFees: "Fees", fRisks: "Risks", fSettle: "Settlement",
+    fNotLive: "Not deployed yet", fExplorer: "View on explorer", fLegal: "Contracts are unaudited. Trading can lose money. Not financial advice. Not available where prediction markets are restricted.",
+    dc4b: "Ranking",
   });
   const lang = "en";
   const t = (k, v) => {
@@ -368,10 +387,10 @@
     info: { owner: "", minLiquidity: 10n ** 15n, creatorFeeBps: 100, protocolFeeBps: 100, protocolFees: 0n, totalVolume: 0n, totalTrades: 0, accountCount: 0 },
     feed: [], heat: new Map(), // marketId -> ETH traded in the last 24h
     trades: {}, takes: {}, leaders: null, homeTakes: [],
-    ui: { rw: 50, cat: "all", q: "", sort: "hot", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
+    ui: { rw: 50, cat: "all", q: "", sort: "featured", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
     busy: null,
     form: { q: "", d: "", cat: (CFG.categories || ["Crypto"])[0], img: "", t: "", l: "", err: "" },
-    dep: { liq: "0.005", seeding: false, seeded: 0, account: null, bal: null, address: LOCAL_ADDR && !isAddr(CONFIG_ADDR) ? LOCAL_ADDR : "", busy: false, err: "", manual: "" },
+    dep: { liq: CHAIN.testnet ? "0.005" : "0", seeding: false, seeded: 0, account: null, bal: null, address: LOCAL_ADDR && !isAddr(CONFIG_ADDR) ? LOCAL_ADDR : "", busy: false, err: "", manual: "" },
   };
   const DEFAULTS = (CFG.defaultMarkets || []).map((d, i) => ({ ...d, i, t: Math.floor(Date.parse(d.closes) / 1000) })).filter((d) => d.q && d.t > nowS() + 3600);
   const ideasLeft = () => { const open = new Set(S.markets.map((m) => m.question)); return DEFAULTS.filter((d) => !open.has(d.q)); };
@@ -383,6 +402,8 @@
   const isOwner = () => same(S.account, S.info.owner);
   const marketById = (id) => S.markets.find((m) => m.id === id);
   const heatOf = (m) => S.heat.get(m.id) || 0n;
+  const byStake = (a, b) => (b.liquidity > a.liquidity ? 1 : b.liquidity < a.liquidity ? -1 : b.volume > a.volume ? 1 : b.volume < a.volume ? -1 : a.id - b.id);
+  const boostRank = (m) => { const i = S.markets.filter((x) => statusOf(x) === "open").sort(byStake).findIndex((x) => x.id === m.id); return i >= 0 && i < 3 ? i + 1 : 0; };
 
   async function loadRouteData() {
     const r = route();
@@ -483,9 +504,11 @@
   const go = (h) => { location.hash = h; };
 
   // ═════════════════════════════ icons ═════════════════════════════
-  const LOGO = `<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="var(--ink)"/><path d="M9 11.5h14M9 16h14M9 20.5h8" stroke="var(--paper)" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+  const LOGO = `<svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><defs><clipPath id="lg"><circle cx="16" cy="16" r="15"/></clipPath></defs><g clip-path="url(#lg)"><path d="M-2-2h22L12 34H-2z" fill="#3cf0a8"/><path d="M20-2h14v36H12z" fill="#ff7a66"/></g><circle cx="16" cy="16" r="15" fill="none" stroke="var(--ink)" stroke-width="2"/><path d="M19.600 1.500L12.400 30.500" stroke="var(--ink)" stroke-width="2"/></svg>`;
   const I = {
     theme: `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"/></svg>`,
+    bolt: `<svg width="9" height="12" viewBox="0 0 9 12" aria-hidden="true"><path d="M5.500 0L0 7h3.500L3 12l6-7.500H5.300z" fill="currentColor"/></svg>`,
+    copy: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.500"/><path d="M8 4V2.500A1.500 1.500 0 0 0 6.500 1h-4A1.500 1.500 0 0 0 1 2.500v4A1.500 1.500 0 0 0 2.500 8H4"/></svg>`,
     back: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7.5 2L3.5 6l4 4"/></svg>`,
     flame: `<svg width="11" height="13" viewBox="0 0 11 13" aria-hidden="true"><path d="M5.6 0c.3 2.2 4.9 3.900 4.900 7.800A5 5 0 0 1 .5 7.800c0-1.500.7-2.700 1.600-3.600.200 1.200.800 1.900 1.500 2.100C3.300 4 4.200 1.500 5.600 0z" fill="currentColor"/></svg>`,
     quote: `<svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><path d="M0 12V7.200C0 3.400 1.900.900 5.400 0l.6 1.500C4 2.200 3.100 3.500 3 5.400h2.700V12zm8 0V7.200C8 3.400 9.900.900 13.400 0l.6 1.500c-2 .7-2.900 2-3 3.900h2.700V12z" fill="currentColor"/></svg>`,
@@ -521,10 +544,11 @@
     else if (S.account) right = `<button class="pill ghost" data-act="disconnect" title="${t("disconnect")}"><span class="num">${fmtEth(S.eth, 3)} ETH</span><span class="dim">${short(S.account)}</span></button>`;
     else right = `<button class="pill" data-act="connect">${t("connect")}</button>`;
     $("#bar").innerHTML = `
-      <a class="brand" href="#/" aria-label="Grillzv">${LOGO}<span>Grillzv</span></a>
+      <a class="brand" href="#/" aria-label="Callit">${LOGO}<span>Callit</span></a>
       <nav class="nav">${links}</nav>
       <div class="tools">
         ${chip}
+        ${LIVE ? `<button class="ca" data-act="copyca" title="${t("caCopy")}"><b>CA</b><span class="num">${short(ADDRESS)}</span>${I.copy}</button>` : `<span class="ca off"><b>CA</b><span>${t("caSoon").slice(3)}</span></span>`}
         <button class="icon-btn" data-act="theme" aria-label="Theme">${I.theme}</button>
         ${right}
       </div>`;
@@ -535,9 +559,15 @@
   const notLive = () => `<div class="empty"><b>${t("notLiveTitle")}</b>${t("notLiveSub", { net: esc(CHAIN.name) })}<br><a class="btn primary" href="#/launch">${t("launch")}</a></div>`;
   const gate = (title) => `<div class="wrap"><div class="page-head"><h1 class="title">${title}</h1></div>${notLive()}</div>${footer()}`;
   const footer = () => `
-    <footer class="foot">
-      <span>© Grillzv · ${t("footNote")}</span>
-      <span>${LIVE ? `${t("contract")} <a href="${esc(addrUrl(ADDRESS))}" target="_blank" rel="noopener">${short(ADDRESS)} ↗</a> · ` : ""}${esc(CHAIN.name)} · ${t("chainId")} ${CHAIN_ID}</span>
+    <footer class="ft">
+      <div class="ft-in">
+        <div class="ft-brand"><a class="brand" href="#/">${LOGO}<span>Callit</span></a><p>${t("fTag")}</p>
+          ${LIVE ? `<button class="ca big" data-act="copyca" title="${t("caCopy")}"><b>CA</b><span class="num">${esc(ADDRESS)}</span>${I.copy}</button>` : `<span class="ca big off"><b>CA</b><span>${t("fNotLive")}</span></span>`}</div>
+        <nav><h4>${t("fProduct")}</h4><a href="#/markets">${t("markets")}</a><a href="#/create">${t("createMarket")}</a><a href="#/rewards">${t("rewardsNav")}</a><a href="#/leaders">${t("leaders")}</a><a href="#/portfolio">${t("portfolio")}</a></nav>
+        <nav><h4>${t("fLearn")}</h4><a href="#/docs">${t("docs")}</a><a href="#/docs" data-act="docjump" data-id="dc2">${t("fHowPrices")}</a><a href="#/docs" data-act="docjump" data-id="dc5">${t("fFees")}</a><a href="#/docs" data-act="docjump" data-id="dc6">${t("fSettle")}</a><a href="#/docs" data-act="docjump" data-id="dc9">${t("fRisks")}</a></nav>
+        <nav><h4>${t("fContract")}</h4><span>${esc(CHAIN.name)}</span><span>${t("chainId")} <span class="num">${CHAIN_ID}</span></span>${LIVE && CHAIN.explorer ? `<a href="${esc(addrUrl(ADDRESS))}" target="_blank" rel="noopener">${t("fExplorer")} ↗</a>` : ""}${LIVE ? "" : `<a href="#/launch">${t("launch")}</a>`}</nav>
+      </div>
+      <div class="ft-bottom"><span>© ${new Date().getFullYear()} Callit</span><span>${t("fLegal")}</span></div>
     </footer>`;
 
   // ═════════════════════════════ pages ═════════════════════════════
@@ -568,7 +598,7 @@
     const fig = (k, v, n, dp = 0, suf = "") => `<div class="lp-fig"><dt>${k}</dt><dd class="num"${ok ? ` data-count="${n}" data-dp="${dp}" data-suf="${suf}"` : ""}>${v}</dd></div>`;
     const ethNum = (v) => Number(ethers.formatEther(v));
     const cfee = String(S.info.creatorFeeBps / 100), pfee = String(S.info.protocolFeeBps / 100);
-    const hot = [...live].sort(hotSort).slice(0, 3);
+    const hot = [...live].sort(byStake).slice(0, 6);
     const world = (c) => {
       const n = live.filter((m) => m.category === c).length;
       return `<li class="lp-world"><a href="#/markets" data-act="cat" data-cat="${esc(c)}" aria-label="${esc(c)}"><span class="lp-orb">${catIcon(c)}</span><b>${esc(c)}</b><small class="num">${ok ? `${n} ${t("live")}` : "—"}</small></a></li>`;
@@ -616,7 +646,7 @@
       ${ok ? tickerHtml() : ""}
       <div class="wrap home">
         <section class="hsec">
-          <div class="hsec-head"><div><h2 class="h2">${split(t(LIVE ? "hotNow" : "hotPre"))}</h2><p class="sub">${t(LIVE ? "hotSub" : "hotPreSub")}</p></div>${(ok && hot.length) || !LIVE ? `<a class="lp-ghost" href="#/markets">${t("seeAll")}</a>` : ""}</div>
+          <div class="hsec-head"><div><h2 class="h2">${split(t(LIVE ? "featured" : "hotPre"))}</h2><p class="sub">${t(LIVE ? "featuredSub" : "hotPreSub")}</p></div>${(ok && hot.length) || !LIVE ? `<a class="lp-ghost" href="#/markets">${t("seeAll")}</a>` : ""}</div>
           ${!LIVE ? `<div class="grid">${DEFAULTS.slice(0, 3).map(previewCard).join("")}</div>` : !S.loaded ? `<div class="grid">${'<div class="skel"></div>'.repeat(3)}</div>` : S.loadError ? `<div class="empty"><b>${t("rpcError")}</b></div>` : hot.length ? `<div class="grid">${hot.map(marketCard).join("")}</div>` : `<div class="empty"><b>${t("noMarkets")}</b>${t("noMarketsSub")}<br><a class="btn primary" href="#/create">${t("createMarket")}</a></div>`}
         </section>
       </div>
@@ -711,12 +741,13 @@
   }
   function marketCard(m) {
     const s = statusOf(m);
-    const p = pctNum(m.priceYes), h = heatOf(m);
+    const p = pctNum(m.priceYes), h = heatOf(m), br = s === "open" ? boostRank(m) : 0;
     const odds = s === "open"
       ? `<div class="odds"><a class="odd yes" style="flex:${Math.max(p, 12)}" href="#/market/${m.id}" data-act="pick" data-side="yes"><span>${t("yes")}</span><b class="num">${fmtEth(m.priceYes, 2)}</b></a><a class="odd no" style="flex:${Math.max(100 - p, 12)}" href="#/market/${m.id}" data-act="pick" data-side="no"><span>${t("no")}</span><b class="num">${fmtEth(WAD - m.priceYes, 2)}</b></a></div>`
       : `<div>${statusTag(m)}</div>`;
     return `
-      <article class="card mk">
+      <article class="card mk${br ? " boosted" : ""}">
+        ${br ? `<span class="boost-tag">${I.bolt}${t("boosted")} · <span class="num">${fmtEth(m.liquidity, 3)} ETH</span></span>` : ""}
         <div class="mk-top">${thumb(m)}<h3 class="mk-q"><a href="#/market/${m.id}">${esc(m.question)}</a></h3>
           <div class="mk-pct"><b class="num">${pct(m.priceYes)}</b><span>${t("chance")}</span></div></div>
         ${odds}
@@ -746,8 +777,8 @@
       return !q || m.question.toLowerCase().includes(q);
     });
     const big = (k) => (a, b) => (b[k] > a[k] ? 1 : b[k] < a[k] ? -1 : 0);
-    const by = { hot: hotSort, volume: big("volume"), new: (a, b) => b.createdAt - a.createdAt, ending: (a, b) => a.closeTime - b.closeTime, liquidity: big("collateral") };
-    return list.sort(by[u.sort] || hotSort);
+    const by = { featured: byStake, hot: hotSort, volume: big("volume"), new: (a, b) => b.createdAt - a.createdAt, ending: (a, b) => a.closeTime - b.closeTime, liquidity: big("collateral") };
+    return list.sort(by[u.sort] || byStake);
   }
   function gridHtml() {
     if (!LIVE) {
@@ -772,9 +803,10 @@
           ${chip("all", t("all"))}${cats.map((c) => chip(c, c)).join("")}
           <input class="search" id="q" data-in="q" type="search" placeholder="${t("search")}" value="${esc(u.q)}" autocomplete="off">
           <select class="chip" data-in="state" aria-label="${t("status")}">${opt("open", t("fOpen"), u.state)}${opt("resolved", t("fResolved"), u.state)}${opt("all", t("fAll"), u.state)}</select>
-          <select class="chip" data-in="sort" aria-label="Sort">${opt("hot", t("sHot"), u.sort)}${opt("volume", t("sVolume"), u.sort)}${opt("new", t("sNew"), u.sort)}${opt("ending", t("sEnding"), u.sort)}${opt("liquidity", t("sLiquidity"), u.sort)}</select>
+          <select class="chip" data-in="sort" aria-label="Sort">${opt("featured", t("sFeatured"), u.sort)}${opt("hot", t("sHot"), u.sort)}${opt("volume", t("sVolume"), u.sort)}${opt("new", t("sNew"), u.sort)}${opt("ending", t("sEnding"), u.sort)}${opt("liquidity", t("sLiquidity"), u.sort)}</select>
         </div>
         <div id="grid">${gridHtml()}</div>
+        ${LIVE && S.loaded && S.markets.length ? `<div class="section">${ideasHtml(t("hotPre") + " · " + t("opensAtLaunch").toLowerCase())}</div>` : ""}
       </div>${footer()}`;
   }
 
@@ -929,6 +961,13 @@
       </div>${footer()}`;
   }
 
+  function rankNowText() {
+    const amt = parseAmount(S.form.l);
+    if (!LIVE || !amt) return "";
+    const open = S.markets.filter((x) => statusOf(x) === "open");
+    const rank = open.filter((x) => x.liquidity >= amt).length + 1;
+    return t("rankNow", { amt: plain(amt), rank: String(rank), n: String(open.length + 1) });
+  }
   function pageCreate() {
     if (!LIVE) return gate(t("createTitle"));
     const f = S.form, min = fmtEth(S.info.minLiquidity, 4);
@@ -949,7 +988,7 @@
             <div class="fld"><label for="f-l">${t("lLabel")}<span>${t("lHint", { min })}</span></label><input class="field num" id="f-l" inputmode="decimal" data-form="l" value="${esc(f.l)}"></div>
             <div class="fld"><label for="f-i">${t("iLabel")}<span>${t("iHint")}</span></label><input class="field" id="f-i" data-form="img" maxlength="300" placeholder="https://…" value="${esc(f.img)}"></div>
           </div>
-          <p class="hint" style="margin-top:-8px">${t("lNote")}</p>
+          <p class="hint" style="margin-top:-8px">${t("rankHint")} <span id="rankNow">${rankNowText()}</span></p>
           ${f.err ? `<p class="err" style="text-align:left;margin:0">${esc(f.err)}</p>` : ""}
           <div>${S.account
             ? `<button class="btn primary" type="submit" ${S.busy ? "disabled" : ""}>${S.busy === "create" ? '<span class="spin"></span>' : ""}${t("submitCreate")}</button>`
@@ -1024,10 +1063,11 @@
 
   function pageDeploy() {
     const d = S.dep, net = esc(CHAIN.name), n = String(DEFAULTS.length);
-    const each = parseAmount(d.liq), total = each ? plain(each * BigInt(DEFAULTS.length)) : "—";
+    const each = parseAmount(d.liq) || 0n, seed = each > 0n && DEFAULTS.length > 0, total = plain(each * BigInt(DEFAULTS.length));
+    const pfee = String(S.info.protocolFeeBps / 100);
     let body;
     if (d.address) {
-      body = `<span class="tag yes">${t("lDone")}</span><h2 class="l-h">${t("lDone")}</h2><p>${t("lDoneP", { n: String(d.seeded || DEFAULTS.length), id: String(CHAIN_ID) })}</p>
+      body = `<span class="tag yes">${t("lDone")}</span><h2 class="l-h">${t("lDone")}</h2><p>${d.seeded ? t("lDoneP", { n: String(d.seeded), id: String(CHAIN_ID) }) : t("lDoneP0", { id: String(CHAIN_ID) })}</p>
         <code class="addr">${esc(d.address)}</code>
         <div class="l-row"><button class="btn primary" data-act="reload">${t("openSite")}</button><button class="btn" data-act="copyaddr">${t("copy")}</button><button class="btn" data-act="dforget">${t("backDemo")}</button></div>`;
     } else if (!Wallet.eth) {
@@ -1036,20 +1076,20 @@
     } else if (!d.account) {
       body = `<h2 class="l-h">${t("lConnect")}</h2><p>${t("lConnectP")}</p><div class="l-row"><button class="btn primary" data-act="dconnect">${t("lConnect")}</button></div>`;
     } else if (d.bal != null && d.bal === 0n) {
-      body = `<span class="tag">${short(d.account)}</span><h2 class="l-h">${t("lNoEth", { net })}</h2><p>${t("lNoEthP")}</p>
+      body = `<span class="tag">${short(d.account)}</span><h2 class="l-h">${t("lNoEth", { net })}</h2><p>${t("lNoEthP", { net })} ${CHAIN.faucet ? "" : t("lNoEthMain")}</p>
         <div class="l-row">${CHAIN.faucet ? `<a class="btn primary" href="${esc(CHAIN.faucet)}" target="_blank" rel="noopener">${t("faucet")} ↗</a>` : ""}<button class="btn" data-act="dconnect">${t("lCheck")}</button></div>`;
     } else {
       body = `<span class="tag yes">${short(d.account)} · <span class="num">${d.bal == null ? "…" : fmtEth(d.bal, 4)} ETH</span></span>
-        <h2 class="l-h">${t("lTitle")}</h2><p>${t("lSub", { net, n })}</p>
-        <div class="fld" style="max-width:260px"><label for="dliq">${t("lLiq")}</label><input class="field num" id="dliq" data-in="dliq" inputmode="decimal" value="${esc(d.liq)}"></div>
-        <div class="l-row"><button class="btn primary l-go" data-act="deploy" ${d.busy || !each ? "disabled" : ""}>${d.busy ? `<span class="spin"></span>${t("lGoing")}` : t("lGo", { total })}</button></div>`;
+        <h2 class="l-h">${t("lTitle")}</h2><p>${t("lSub", { net })}</p>
+        <div class="fld" style="max-width:420px"><label for="dliq">${t("lLiq", { n })}</label><input class="field num" id="dliq" data-in="dliq" inputmode="decimal" value="${esc(d.liq)}"></div>
+        <div class="l-row"><button class="btn primary l-go" data-act="deploy" ${d.busy ? "disabled" : ""}>${d.busy ? `<span class="spin"></span>${t("lGoing")}` : seed ? t("lGo", { total, n }) : t("lGo0")}</button></div>`;
     }
     return `
       <div class="wrap">
-        <div class="page-head"><div><h1 class="title">${t("lTitle")}</h1><p class="sub">${t("lSub", { net, n })}</p></div></div>
+        <div class="page-head"><div><h1 class="title">${t("lTitle")}</h1><p class="sub">${t("lSub", { net })}</p></div></div>
         <div class="launch">
           <div class="card l-card">${body}${d.err ? `<p class="err" style="text-align:left">${esc(d.err)}</p>` : ""}</div>
-          <div class="l-why"><h3>${t("lWhy")}</h3><p>${t("lWhy1")}</p><p>${t("lWhy2")}</p><p>${t("lWhy3")}</p>
+          <div class="l-why"><h3>${t("lWhy")}</h3><p>${t("lWhy1")}</p><p>${t("lWhy2")}</p><p>${t("lWhy3", { pfee })}</p>
             ${d.address ? "" : `<div class="fld" style="margin-top:24px"><label for="manual">${t("haveAddr")}</label><div style="display:flex;gap:8px"><input class="field" id="manual" data-in="manual" placeholder="0x…" value="${esc(d.manual)}"><button class="btn" data-act="duse">${t("useAddr")}</button></div></div>`}
           </div>
         </div>
@@ -1095,7 +1135,7 @@
   function pageDocs() {
     const i = S.info, cfee = i.creatorFeeBps / 100, pfee = i.protocolFeeBps / 100, fee = cfee + pfee;
     const secs = [
-      ["dc1", `<p>Grillzv is a place to trade on questions that have a Yes or No answer. Each question is a market. You buy Yes if you think it will happen, No if you think it won't. When the answer is known, every share on the right side pays 1 ETH and the other side pays nothing.</p>
+      ["dc1", `<p>Callit is a place to trade on questions that have a Yes or No answer. Each question is a market. You buy Yes if you think it will happen, No if you think it won't. When the answer is known, every share on the right side pays 1 ETH and the other side pays nothing.</p>
         <p>Anyone can open a market, and whoever opens one earns a cut of every trade on it. There is no company in the middle holding the money: it sits in a contract on Robinhood Chain until the market is settled.</p>`],
       ["dc2", `<p>The price of a Yes share is always between 0 and 1 ETH, and Yes plus No always adds up to 1. A Yes price of 0.62 reads as "the market thinks this is 62% likely".</p>
         <p>Nobody sets the price by hand. Each market has a pool holding Yes and No shares, and the price comes from the balance between the two:</p>
@@ -1107,11 +1147,13 @@
         <p><b>Example.</b> A market sits at 50%. You buy Yes with 0.5 ETH and receive about 0.82 shares. The price moves up to roughly 69%. If Yes wins you collect 0.82 ETH. If No wins you get nothing.</p>`],
       ["dc4", `<p>Go to <a class="lnk" href="#/create">Create</a>, write the question, add the rules that decide the answer, choose when trading closes and put in some ETH as liquidity (minimum <span class="num">${fmtEth(i.minLiquidity, 4)}</span> ETH). The market opens at 50%.</p>
         <p>The liquidity is what lets people trade from the first minute. It is not a fee. When the market is settled you get back whatever the pool still holds on the winning side. That can be more or less than you put in, depending on how people traded: if most traders bet on the right side, the pool pays them and you get back less.</p>
-        <p>Write questions that can be settled without an argument: one event, one date, one public source.</p>`],
+        <p>Write questions that can be settled without an argument: one event, one date, one public source.</p>
+        <p><b>Ranking.</b> The home page and the markets list are sorted by how much ETH the creator put in. The three biggest stakes get a Boosted tag. If you want your question seen, stake more: it also makes the price steadier, which traders prefer.</p>
+        <p><b>Network fees.</b> Whoever opens a market pays the network fee for it, and traders pay their own. Callit does not pay gas for anyone.</p>`],
       ["dc5", `<p>Every buy and every sell pays <span class="num">${fee}%</span>:</p>
         <ul><li><span class="num">${cfee}%</span> goes to whoever opened the market.</li><li><span class="num">${pfee}%</span> goes to the protocol.</li></ul>
         <p>That is all. No fee to open a market, to claim winnings or to withdraw. A market keeps the fee it was opened with, so it can't change on you halfway through. See <a class="lnk" href="#/rewards">Creator rewards</a> for what creators earn.</p>`],
-      ["dc6", `<p>When trading closes, the Grillzv admin wallet reads the rules written on the market and declares the result: Yes, No, or Cancelled.</p>
+      ["dc6", `<p>When trading closes, the Callit admin wallet reads the rules written on the market and declares the result: Yes, No, or Cancelled.</p>
         <ul><li><b>Yes or No:</b> each winning share pays 1 ETH. Click Claim on the market or in your portfolio.</li><li><b>Cancelled:</b> used when a question can't be settled fairly. Every share, Yes or No, pays 0.5 ETH.</li></ul>
         <p>If the admin has not settled a market 30 days after it closed, anyone can cancel it from the market page. Money can't stay locked because someone forgot.</p>`],
       ["dc7", `<p>When you buy, you can attach a note of up to 140 characters saying why. It is saved with the trade and shown on the market next to the amount you put in. Notes are public and can't be edited or deleted, so write accordingly.</p>`],
@@ -1381,26 +1423,30 @@
       render();
     },
     async deploy() {
-      const d = S.dep, each = parseAmount(d.liq);
-      if (!each) return;
+      const d = S.dep, each = parseAmount(d.liq) || 0n;
+      const list = each > 0n ? DEFAULTS : [];
       d.err = ""; d.busy = true; render();
       try {
         const signer = await Wallet.signer();
         const c = await new ethers.ContractFactory(ABI, BYTECODE, signer).deploy(
-          DEFAULTS.map((x) => x.q), DEFAULTS.map((x) => x.rules || ""), DEFAULTS.map((x) => x.category || ""), DEFAULTS.map((x) => x.t),
-          { value: each * BigInt(DEFAULTS.length) }
+          list.map((x) => x.q), list.map((x) => x.rules || ""), list.map((x) => x.category || ""), list.map((x) => x.t),
+          { value: each * BigInt(list.length) }
         );
         toast(t("sent"), txUrl(c.deploymentTransaction().hash));
         await c.waitForDeployment();
-        d.address = await c.getAddress(); d.seeded = DEFAULTS.length;
+        d.address = await c.getAddress(); d.seeded = list.length;
         LS.set("grillzv.contract." + CHAIN_ID, d.address);
       } catch (e) { console.error(e); d.err = errText(e); }
       d.busy = false; render();
     },
     reload0() { location.reload(); },
+    async copyca(el) {
+      try { await navigator.clipboard.writeText(ADDRESS); toast(t("copied") + " · " + ADDRESS); } catch { toast(ADDRESS); }
+    },
     async copyaddr(el) {
       try { await navigator.clipboard.writeText(S.dep.address); el.textContent = t("copied"); } catch { toast(S.dep.address); }
     },
+    docjump(el) { setTimeout(() => { const x = document.getElementById(el.dataset.id); if (x) x.scrollIntoView({ block: "start" }); }, 80); },
     jump(el) { const x = document.getElementById(el.dataset.id); if (x) x.scrollIntoView({ behavior: "smooth", block: "start" }); },
     idea(el) {
       const d = DEFAULTS.find((x) => x.i === Number(el.dataset.i));
@@ -1437,7 +1483,7 @@
     else if (el.dataset.in === "q" && !LIVE) { S.ui.q = el.value; $("#grid").innerHTML = gridHtml(); }
     else if (el.dataset.in === "manual") S.dep.manual = el.value;
     else if (el.dataset.in === "dliq") { S.dep.liq = el.value; render(); }
-    else if (el.dataset.form) S.form[el.dataset.form] = el.value;
+    else if (el.dataset.form) { S.form[el.dataset.form] = el.value; if (el.dataset.form === "l" && $("#rankNow")) $("#rankNow").textContent = rankNowText(); }
   });
   document.addEventListener("change", (ev) => {
     const el = ev.target;

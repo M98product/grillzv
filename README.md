@@ -1,15 +1,17 @@
-# Grillzv
+# Callit
 
 Marchés de prédiction Oui / Non, réglés en ETH, sur **Robinhood Chain**.
 N'importe qui crée un marché ; un market maker automatique fixe les prix ; l'admin déclare le résultat ; les gagnants réclament 1 ETH par part.
 
 ```
-contracts/GrillzvMarkets.sol   le smart contract (un seul fichier, sans dépendance)
+contracts/CallitMarkets.sol   le smart contract (un seul fichier, sans dépendance)
 web/                           le site (HTML/CSS/JS statique, aucun build)
   config.js                    ← réseau + adresse du contrat (le seul fichier à modifier)
 scripts/                       compile, déploiement, serveur local
 test/                          tests du contrat
 ```
+
+> Le site est configuré par défaut sur **Robinhood Chain mainnet (4663)** : `chainId` dans `web/config.js`. Pour tester sans argent réel, mets `46630` (testnet).
 
 ## 1. Lancer le site en local
 

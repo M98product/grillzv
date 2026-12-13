@@ -1,4 +1,4 @@
-// Déploie GrillzvMarkets depuis le terminal.
+// Déploie CallitMarkets depuis le terminal.
 //   PRIVATE_KEY=0x... npm run deploy:testnet      (Robinhood Chain Testnet, 46630)
 //   PRIVATE_KEY=0x... npm run deploy:mainnet      (Robinhood Chain, 4663)
 // Le wallet qui déploie devient l'admin (résolution des marchés, frais protocole).
@@ -6,7 +6,7 @@ const { ethers } = require("ethers");
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
-const artifact = require("../artifacts/GrillzvMarkets.json");
+const artifact = require("../artifacts/CallitMarkets.json");
 const sandbox = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../web/config.js"), "utf8"), sandbox);
 const DEFAULTS = sandbox.window.GRILLZV_CONFIG.defaultMarkets || [];
@@ -40,7 +40,7 @@ const NETWORKS = {
   console.log("Tx     :", contract.deploymentTransaction().hash);
   await contract.waitForDeployment();
   const address = await contract.getAddress();
-  console.log(`\n✔ GrillzvMarkets déployé : ${address}`);
+  console.log(`\n✔ CallitMarkets déployé : ${address}`);
   if (net.explorer) console.log(`  ${net.explorer}/address/${address}`);
   console.log(`\nColle cette adresse dans web/config.js → contracts[${net.chainId}]`);
 })().catch((e) => { console.error(e.shortMessage || e.message || e); process.exit(1); });

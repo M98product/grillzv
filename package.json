@@ -1,8 +1,8 @@
 {
-  "name": "grillzv",
+  "name": "callit",
   "version": "1.0.0",
   "private": true,
-  "description": "Grillzv — marchés de prédiction en ETH sur Robinhood Chain",
+  "description": "Callit — marchés de prédiction en ETH sur Robinhood Chain",
   "scripts": {
     "web": "node scripts/serve.js",
     "compile": "node scripts/compile.js",

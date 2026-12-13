@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { ethers } = require("ethers");
-const artifact = require("../artifacts/GrillzvMarkets.json");
+const artifact = require("../artifacts/CallitMarkets.json");
 
 const sandbox = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../web/config.js"), "utf8"), sandbox);

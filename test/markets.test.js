@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { ethers } = require("ethers");
-const artifact = require("../artifacts/GrillzvMarkets.json");
+const artifact = require("../artifacts/CallitMarkets.json");
 
 const RPC = process.env.RPC_URL || "http://127.0.0.1:8545";
 const provider = new ethers.JsonRpcProvider(RPC, undefined, { cacheTimeout: -1 });

@@ -667,3 +667,22 @@ h1.title, .h2, .cta-title, .mp-head h1, .demo-face h3, .story-steps h3, .step h3
 .docs-body .facts { margin: 0 0 16px; }
 @media (max-width: 900px) { .launch, .docs { grid-template-columns: 1fr; } .docs-toc { position: static; grid-auto-flow: column; overflow-x: auto; } }
 .rcalc input[type=range] { width: 100%; margin: 12px 0 18px; accent-color: var(--ink); }
+
+/* ───────────── CA chip, boosted markets, footer ───────────── */
+.ca { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 4px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--panel); font-size: 12px; font-weight: 600; color: var(--ink); transition: border-color .12s, transform .12s; white-space: nowrap; }
+.ca b { background: var(--ink); color: var(--paper); border-radius: 999px; padding: 4px 8px; font-size: 11px; letter-spacing: .04em; }
+button.ca:hover { border-color: var(--ink); } button.ca:active { transform: scale(.97); }
+.ca.off { color: var(--dim); } .ca.off b { background: var(--raise); color: var(--soft); }
+.ca.big { height: 40px; font-size: 13px; padding-right: 14px; max-width: 100%; } .ca.big .num { overflow: hidden; text-overflow: ellipsis; }
+.mk.boosted { border-color: var(--ink); box-shadow: 4px 4px 0 var(--ink); }
+:root.dark .mk.boosted { box-shadow: 4px 4px 0 color-mix(in srgb, var(--ink) 55%, transparent); }
+.boost-tag { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; background: #3cf0a8; color: #04241a; font-size: 11px; font-weight: 700; margin-bottom: -4px; }
+.ft { border-top: 1px solid var(--line); margin-top: 40px; background: var(--sunk); }
+.ft-in { max-width: 1160px; margin: 0 auto; padding: 56px var(--pad) 40px; display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr; gap: 40px; }
+.ft-brand p { color: var(--soft); margin: 14px 0 18px; max-width: 30ch; }
+.ft nav { display: grid; gap: 10px; align-content: start; font-size: 14px; color: var(--soft); }
+.ft nav h4 { margin: 0 0 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+.ft nav a:hover { color: var(--ink); }
+.ft-bottom { max-width: 1160px; margin: 0 auto; padding: 18px var(--pad) 28px; border-top: 1px solid var(--line-soft); display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; font-size: 12px; color: var(--dim); }
+.cta + .ft { margin-top: 0; }
+@media (max-width: 900px) { .ft-in { grid-template-columns: 1fr 1fr; } }

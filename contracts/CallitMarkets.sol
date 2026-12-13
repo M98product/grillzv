@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-/// @title Grillzv — binary prediction markets settled in ETH
+/// @title Callit — binary prediction markets settled in ETH
 /// @notice Anyone can open a YES/NO market by seeding it with ETH. Prices are set by a
 ///         constant-product market maker over the two outcome shares. Every share is backed
 ///         1:1 by ETH held in this contract: a winning share redeems for exactly 1 wei of ETH
@@ -9,7 +9,7 @@ pragma solidity ^0.8.24;
 /// @dev    Accounting invariant, per market:  collateral == total YES supply == total NO supply
 ///         (users' balances + the pool's reserves). Shares are only ever minted or burned as
 ///         complete YES+NO sets against ETH, so the invariant holds by construction.
-contract GrillzvMarkets {
+contract CallitMarkets {
     // ───────────────────────────── types ─────────────────────────────
 
     uint8 public constant UNRESOLVED = 0;
