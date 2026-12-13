@@ -25,6 +25,9 @@
   const CONFIG_HUB = (CFG.hub || {})[CHAIN_ID] || "";
   const LOCAL_HUB = LS.get("callit.hub." + CHAIN_ID) || "";
   const HUB = LIVE ? (isAddr(CONFIG_HUB) ? CONFIG_HUB : isAddr(LOCAL_HUB) ? LOCAL_HUB : "") : "";
+  const AV_CFG = (CFG.avatars || {})[CHAIN_ID] || "", AV_LOCAL = LS.get("enrorax.avatars." + CHAIN_ID) || "";
+  const AVATARS = isAddr(AV_CFG) ? AV_CFG : isAddr(AV_LOCAL) ? AV_LOCAL : "";
+  const FROM_BLOCK = Number((CFG.fromBlock || {})[CHAIN_ID] || 0);
   const CA = isAddr((CFG.ca || "").trim()) ? CFG.ca.trim() : "";
   const SOCIAL = CFG.social || {};
   // referral: ?ref=name is remembered in this browser until it is used
@@ -605,19 +608,28 @@
   const HUB_OLD = (CFG.hubOld || {})[CHAIN_ID] || "";
   const isAdmin = () => !!(ADMIN_ID && S.account && idOf(S.account) === ADMIN_ID);
   const AD = { list: null, q: "", sel: null, det: null, owner: null, v2: null, busy: "", at: 0, imp: null };
+  async function scanLogs(contract, filter, from = FROM_BLOCK) {
+    try { return await contract.queryFilter(filter, from, "latest"); } catch (e) {
+      const head = await netProvider.getBlockNumber(), out = [];
+      for (let a = from; a <= head; a += 2000000) out.push(...(await contract.queryFilter(filter, a, Math.min(head, a + 1999999))));
+      return out;
+    }
+  }
   async function loadAdmin(force) {
     if (!LIVE || !S.loaded) return;
     if (!force && AD.list && Date.now() - AD.at < 30000) return;
     if (hubRead) { try { AD.owner = await hubRead.owner(); AD.v2 = true; } catch { AD.v2 = false; AD.owner = null; } S.hubV2 = AD.v2; }
+    if (HUB_OLD && AD.oldCount == null) { try { AD.oldCount = Number(await new ethers.Contract(HUB_OLD, HUB_ABI, netProvider).profileCount()); } catch { AD.oldCount = 0; } }
     const n = S.info.accountCount || 0;
     const [addrs, stats] = n ? await Promise.all([api.loadAddrs(0, n), api.loadLeaders(n)]) : [[], []];
     const st = new Map(stats.map((x) => [x.addr.toLowerCase(), x]));
     // wallets that only picked a username (never traded) come from the rewards contract's events
     let extra = [];
     if (hubRead) {
-      try { const c = new ethers.Contract(HUB, HUB_ABI, netProvider); extra = (await c.queryFilter(c.filters.NameSet(), 0, "latest")).map((l) => l.args[0]); } catch {}
+      try { const c = new ethers.Contract(HUB, HUB_ABI, netProvider); extra = (await scanLogs(c, c.filters.NameSet())).map((l) => l.args[0]); } catch (e) { console.warn("names", e); }
     }
     const seen = new Set(addrs.map((a) => a.toLowerCase()));
+    if (S.account) extra.push(S.account);
     const all = [...addrs, ...extra.filter((a) => !seen.has(a.toLowerCase()) && seen.add(a.toLowerCase()))];
     const prof = [];
     for (let i = 0; i < all.length; i += 25) prof.push(...(await Promise.all(all.slice(i, i + 25).map((a) => (hubRead ? Promise.all([hubRead.profileOf(a).catch(() => null), boostOf(a), AD.v2 ? hubRead.bonusXp(a).then(Number).catch(() => 0) : 0]) : [null, 0, 0])))));
@@ -644,6 +656,13 @@
       <h4>${t("toResolve")}</h4>
       ${waiting.length ? waiting.map((m) => `<a class="ad-q" href="#/market/${m.id}">${esc(m.question)}<span class="dim">${t("ended")} ${fmtDate(m.closeTime)}</span></a>`).join("") : `<p class="soft">${t("nothingToResolve")}</p>`}</div>`;
   }
+  function adminAvatarsHtml() {
+    if (AVATARS && !AD.avNew) return "";
+    const a = AD.avNew || "";
+    return `<div class="ad-card${a ? "" : " warn"}"><h3>Profile pictures</h3>
+      ${a ? `<p>Contract deployed. Put this address in <code>avatars</code> in config.js (or send it to me) so everyone sees the photos. On this browser they already work.</p><code class="addr">${esc(a)}</code><button class="btn primary sm" data-act="copyv" data-v="${esc(a)}">${t("copy")}</button>`
+        : `<p>Photos are stored on-chain in a small contract. Deploy it once (you pay the network fee, then each user pays for their own photo).</p><button class="btn primary sm" data-act="avdeploy" ${AD.busy ? "disabled" : ""}>${AD.busy === "av" ? "Deploying…" : "Turn on profile pictures"}</button>`}</div>`;
+  }
   function adminSetupHtml() {
     if (!S.hub.on) return `<div class="ad-card warn"><h3>Rewards contract</h3><p>No rewards contract is set in config.js.</p></div>`;
     if (AD.v2 === null) return "";
@@ -656,7 +675,7 @@
         ${d.err ? `<p class="err">${esc(d.err)}</p>` : ""}</div>`;
     }
     if (!adminCan()) return `<div class="ad-card warn"><h3>Not the owner</h3><p>The rewards contract belongs to ${short(AD.owner)}. Switch to that wallet to edit XP, rewards and usernames.</p></div>`;
-    if (HUB_OLD && !same(HUB_OLD, HUB) && !LS.get("callit.imported." + HUB.toLowerCase())) {
+    if (HUB_OLD && !same(HUB_OLD, HUB) && AD.oldCount > 0 && !LS.get("callit.imported." + HUB.toLowerCase())) {
       return `<div class="ad-card"><h3>Import old profiles</h3><p>Copy usernames and referrals from the previous rewards contract (${short(HUB_OLD)}) into this one.</p>
         <button class="btn primary sm" data-act="adimport" ${AD.busy ? "disabled" : ""}>${AD.busy === "import" ? "Importing…" : "Import profiles"}</button>${AD.imp ? `<p class="soft">${esc(AD.imp)}</p>` : ""}</div>`;
     }
@@ -674,7 +693,7 @@
     const can = adminCan(), dis = !can || AD.busy ? "disabled" : "";
     const pts = Math.round(pointsOf(x.xp) * (1 + x.boost / 100));
     return `<div class="ad-det">
-      <div class="ad-who">${avatar(a, 52)}<div><b>${x.name ? "@" + esc(x.name) : short(a)}</b><div class="ad-notches">${notch("ID", idOf(a), "copyv", idOf(a), "Copy ID")}${notch("Address", short(a), "copyv", a, t("copy"))}<a class="btn sm" href="${esc(addrUrl(a))}" target="_blank" rel="noopener">Explorer ↗</a></div></div></div>
+      <div class="ad-who">${avatar(a, 52)}${pfpUrl(a) ? `<button class="btn sm ad-rmpfp" data-act="adrmpfp" title="Remove this profile picture">Remove photo</button>` : ""}<div><b>${x.name ? "@" + esc(x.name) : short(a)}</b><div class="ad-notches">${notch("ID", idOf(a), "copyv", idOf(a), "Copy ID")}${notch("Address", short(a), "copyv", a, t("copy"))}<a class="btn sm" href="${esc(addrUrl(a))}" target="_blank" rel="noopener">Explorer ↗</a></div></div></div>
       <div class="ad-stats">
         <div><span>Balance</span><b class="num">${d ? fmtEth(d.bal, 4) : "…"} ETH</b></div>
         <div><span>Rank</span><b>${rankTag(x.rank)}</b></div>
@@ -713,7 +732,7 @@
         <header class="wl-bar"><h2>People <span class="num dim">${AD.list ? AD.list.length : "…"}</span></h2><span class="sp"></span>
           <label class="col-search wl-search">${I.search}<input id="ad-q" data-adq="1" placeholder="Name, address or ID" value="${esc(AD.q)}" autocomplete="off"></label>
           <button class="btn sm" data-act="adreload">${AD.list ? "Refresh" : "Loading…"}</button></header>
-        ${adminSetupHtml()}
+        ${adminSetupHtml()}${adminAvatarsHtml()}
         <div class="ad-th"><span>Joined</span><span>User</span><span>Rank</span><span class="r">XP</span><span class="r">Trades</span><span class="r">Volume</span><span class="r">Questions</span></div>
         <div class="ad-rows">${AD.list == null ? '<div class="skel" style="height:300px;margin:12px"></div>' : rows || `<p class="wl-none">${q ? "No match." : "Nobody yet."}</p>`}</div>
         ${adminMarketsHtml()}
@@ -732,7 +751,7 @@
     AD.busy = "import"; AD.imp = "Reading the old contract…"; render();
     try {
       let cands = (AD.list || []).map((x) => x.addr);
-      try { cands = [...new Set([...cands, ...(await old.queryFilter(old.filters.NameSet(), 0, "latest")).map((l) => l.args[0])])]; } catch {}
+      try { cands = [...new Set([...cands, ...(await scanLogs(old, old.filters.NameSet())).map((l) => l.args[0])])]; } catch {}
       const profs = await Promise.all(cands.map((a) => old.profileOf(a).catch(() => null)));
       const rows = cands.map((a, i) => ({ a, p: profs[i] })).filter((x) => x.p && (x.p.name || x.p.referrer !== ethers.ZeroAddress));
       // referrers first so referral counts are rebuilt in order
@@ -761,7 +780,7 @@
     let claims = [];
     try {
       const c = new ethers.Contract(ADDRESS, ABI, netProvider);
-      const logs = await c.queryFilter(c.filters.Claimed(null, who), 0, "latest");
+      const logs = await scanLogs(c, c.filters.Claimed(null, who));
       claims = await Promise.all(logs.map(async (l) => { const b = await netProvider.getBlock(l.blockNumber); return { marketId: Number(l.args[0]), eth: l.args[2], time: b ? b.timestamp : 0, hash: l.transactionHash }; }));
     } catch (e) { console.warn("claims", e); }
     if (who !== S.account) return;
@@ -1012,6 +1031,66 @@
   const api = LIVE ? chainBackend() : null;
   const netProvider = new ethers.JsonRpcProvider(CHAIN.rpc, CHAIN_ID, { staticNetwork: true });
   const hubRead = HUB ? new ethers.Contract(HUB, HUB_ABI, netProvider) : null;
+  // ── profile pictures (on-chain, EnroraxAvatars): fetched in batches, cached as blob URLs
+  const AV_ABI = window.AVATARS_ABI, AV_BYTECODE = window.AVATARS_BYTECODE;
+  const avRead = AVATARS ? new ethers.Contract(AVATARS, AV_ABI, netProvider) : null;
+  const PFP = new Map(), pfpWant = new Set();
+  let pfpT = null;
+  const sniff = (b) => (b[0] === 0x89 ? "image/png" : b[0] === 0xff ? "image/jpeg" : b[0] === 0x47 ? "image/gif" : "image/webp");
+  function pfpUrl(a) {
+    if (!a || !avRead) return "";
+    const k = a.toLowerCase();
+    if (PFP.has(k)) return PFP.get(k);
+    pfpWant.add(k); clearTimeout(pfpT); pfpT = setTimeout(pfpFetch, 80);
+    return "";
+  }
+  async function pfpFetch() {
+    const list = [...pfpWant].filter((k) => !PFP.has(k)); pfpWant.clear();
+    if (!list.length) return;
+    list.forEach((k) => PFP.set(k, ""));
+    let changed = false;
+    for (let i = 0; i < list.length; i += 20) {
+      const part = list.slice(i, i + 20);
+      try {
+        const res = await avRead.avatarsOf(part);
+        res.forEach((hex, j) => { if (hex && hex !== "0x") { const b = ethers.getBytes(hex); PFP.set(part[j], URL.createObjectURL(new Blob([b], { type: sniff(b) }))); changed = true; } });
+      } catch (e) { console.warn("avatars", e); part.forEach((k) => PFP.delete(k)); }
+    }
+    if (changed) render();
+  }
+  async function makePfp(file) {
+    const bmp = await createImageBitmap(file);
+    for (const size of [128, 96, 72]) {
+      const c = document.createElement("canvas"); c.width = c.height = size;
+      const g = c.getContext("2d"), side = Math.min(bmp.width, bmp.height);
+      g.imageSmoothingQuality = "high";
+      g.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
+      for (const q of [0.85, 0.7, 0.55, 0.42, 0.3]) {
+        let blob = await new Promise((r) => c.toBlob(r, "image/webp", q));
+        if (!blob || blob.type !== "image/webp") blob = await new Promise((r) => c.toBlob(r, "image/jpeg", q));
+        if (blob && blob.size <= 7800) return blob;
+      }
+    }
+    throw new Error("This picture can't be made small enough. Try another one.");
+  }
+  function pickPfp() {
+    if (!S.account) return toast(t("pfConnect"), "", true);
+    if (!AVATARS) return toast(isAdmin() ? "Turn on profile pictures in the Admin tab first." : "Profile pictures are coming soon.", "", true);
+    const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/png,image/jpeg,image/webp,image/gif";
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      try {
+        const blob = await makePfp(f), bytes = new Uint8Array(await blob.arrayBuffer());
+        const res = await act("pfp", async () => {
+          const signer = await Wallet.signer(), c = new ethers.Contract(AVATARS, AV_ABI, signer);
+          const tx = await sendTx(signer, await c.setAvatar.populateTransaction(bytes));
+          toast(t("sent"), txUrl(tx.hash)); await tx.wait(); return { hash: tx.hash };
+        }, "Profile picture saved");
+        if (res) { PFP.set(S.account.toLowerCase(), URL.createObjectURL(blob)); render(); }
+      } catch (e) { toast(errText(e), "", true); }
+    };
+    inp.click();
+  }
   const Hub = {
     async load(account) {
       const [table, count] = await Promise.all([hubRead.levelTable(), hubRead.profileCount()]);
@@ -1089,7 +1168,8 @@
   const multOf = (rk, boost) => +(RANKS[rk].x * (1 + (boost || 0) / 100)).toFixed(2);
   const boostOf = (a) => (hubRead && S.hubV2 !== false ? hubRead.boostPct(a).then(Number).catch(() => 0) : Promise.resolve(0));
   const rankTag = (i, size = 14) => `<span class="rk-tag" style="--rk:${RANKS[i].c}">${rankIcon(i, size)}${RANKS[i].n}</span>`;
- const avatar = (addr, size = 72) => `<span class="ava anon" style="width:${size}px;height:${size}px"><svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true"><rect width="64" height="64" fill="#2a2d33"/><circle cx="32" cy="25" r="11.500" fill="#8b9099"/><path d="M10 64c1.800-13.500 10.600-21 22-21s20.200 7.500 22 21z" fill="#8b9099"/></svg></span>`;
+ const avatar = (addr, size = 72) => { const u = pfpUrl(addr); return u ? `<span class="ava pic" style="width:${size}px;height:${size}px"><img src="${u}" alt="" draggable="false"></span>` : avatarAnon(size); };
+  const avatarAnon = (size) => `<span class="ava anon" style="width:${size}px;height:${size}px"><svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true"><rect width="64" height="64" fill="#2a2d33"/><circle cx="32" cy="25" r="11.500" fill="#8b9099"/><path d="M10 64c1.800-13.500 10.600-21 22-21s20.200 7.500 22 21z" fill="#8b9099"/></svg></span>`;
   const usdOf = (wei) => (S.usd ? Math.round(Number(ethers.formatEther(wei)) * S.usd).toLocaleString("en-US") : "");
   const boostRank = (m) => { if (paidUntilOf(m)) return 0; const i = S.markets.filter((x) => statusOf(x) === "open" && !paidUntilOf(x)).sort(byStake).findIndex((x) => x.id === m.id); return i >= 0 && i < 3 ? i + 1 : 0; };
 
@@ -1128,9 +1208,9 @@
     try {
       const c = new ethers.Contract(HUB, HUB_ABI, netProvider);
       const ck = "callit.refs." + HUB.toLowerCase() + "." + S.account.toLowerCase();
-      let cache = { block: -1, rows: [] }; try { cache = JSON.parse(LS.get(ck)) || cache; } catch {}
+      let cache = { block: FROM_BLOCK - 1, rows: [] }; try { cache = JSON.parse(LS.get(ck)) || cache; } catch {}
       const head = await netProvider.getBlockNumber();
-      const logs = await c.queryFilter(c.filters.ReferrerSet(null, S.account), cache.block + 1, head);
+      const logs = await scanLogs(c, c.filters.ReferrerSet(null, S.account), Math.max(FROM_BLOCK, cache.block + 1));
       const fresh = await Promise.all(logs.map(async (l) => { const b = await netProvider.getBlock(l.blockNumber); return { addr: l.args[0], time: b ? b.timestamp : 0 }; }));
       const all = [...fresh.reverse(), ...cache.rows].slice(0, 50);
       LS.set(ck, JSON.stringify({ block: head, rows: all }));
@@ -1337,7 +1417,7 @@
   function renderBar(r) {
     const cur = (n) => (r.name === n || (n === "markets" && r.name === "market") ? ' aria-current="page"' : "");
     const tab = (h, n, label) => `<a href="#/${h}"${cur(n)}>${label}</a>`;
-    const links = tab("markets", "markets", t("navBoard")) + tab("create", "create", t("navAsk")) + tab("rewards", "rewards", t("navRewards")) + tab("leaders", "leaders", t("navTop")) + tab("portfolio", "portfolio", t("navMe")) + (isAdmin() ? tab("admin", "admin", "Admin") : "");
+    const links = tab("markets", "markets", t("navBoard")) + tab("create", "create", t("navAsk")) + tab("leaders", "leaders", t("navTop")) + tab("portfolio", "portfolio", t("navMe")) + (isAdmin() ? tab("admin", "admin", "Admin") : "") + tab("rewards", "rewards", t("navRewards"));
     const chip = LIVE ? `<span class="net-chip"><i></i>${esc(CHAIN.name)}</span>` : `<span class="net-chip off"><i></i>${t("preLaunch")}</span>`;
     let right;
     if (r.name === "home") right = `<a class="pill" href="#/markets">${t("openApp")}</a>`;
@@ -1376,6 +1456,7 @@
   const notifSeen = () => Number(LS.get("callit.seen." + (S.account || "").toLowerCase()) || 0);
   const notifNew = () => notifList().filter((f) => f.time > notifSeen()).length;
   // account ID: a permanent 9-digit number derived from the wallet address (same on every device)
+  const PFP_IC = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 5.500A1.500 1.500 0 0 1 3.500 4h1.800l1.200-1.800h3l1.200 1.800h1.800A1.500 1.500 0 0 1 14 5.500v6A1.500 1.500 0 0 1 12.500 13h-9A1.500 1.500 0 0 1 2 11.500z"/><circle cx="8" cy="8.300" r="2.500"/></svg>`;
   const idOf = (a) => (a ? String((BigInt(ethers.keccak256(ethers.toUtf8Bytes("callit:" + a.toLowerCase()))) % 900000000n) + 100000000n) : "");
   const notch = (label, value, act, v, title) => `<button class="notch" data-act="${act}" data-v="${esc(v)}" title="${esc(title)}"><b>${label}</b><span class="num">${value}</span><i>${I.copy}</i></button>`;
   function profileMenu() {
@@ -1390,7 +1471,7 @@
     return `<div class="pm${open ? " open" : ""}">
       <button class="pm-btn" data-act="pmenu" aria-haspopup="true" aria-expanded="${open ? "true" : "false"}">${avatar(S.account, 30)}${n ? `<i class="pm-dot num">${n > 99 ? "99+" : n}</i>` : ""}</button>
       ${open ? `<div class="pm-pop" role="menu">
-        <div class="pm-head">${avatar(S.account, 38)}<div><b>${esc(nm)}</b><span class="num">${I.eth} ${fmtEth(S.eth, 4)} ETH</span></div></div>
+        <div class="pm-head"><button class="pm-pfp" data-act="pfpedit" title="Change profile picture">${avatar(S.account, 38)}<i>${PFP_IC}</i></button><div><b>${esc(nm)}</b><span class="num">${I.eth} ${fmtEth(S.eth, 4)} ETH</span></div></div>
         <div class="pm-notches">${notch("ID", idOf(S.account), "copyv", idOf(S.account), "Copy your account ID")}${notch("Address", short(S.account), "copyv", S.account, t("copy"))}</div>
         <ul>
           ${item("acct", "Account and Rewards", `href="#/rewards" data-act="pmclose"`)}
@@ -2083,7 +2164,7 @@
       const refRows = S.refs && S.refs.rows.length ? S.refs.rows.map((x) => { const r = rankOfXp(x.xp); return `<tr><td><span class="lb-who">${avatar(x.addr, 22)}${addrLink(x.addr)}</span></td><td class="dim">${x.time ? fmtDate(x.time) : "—"}</td><td>${rankTag(r)}</td><td class="r num">${pointsOf(x.xp).toLocaleString("en-US")}</td></tr>`; }).join("") : "";
       body = `
         <div class="rx-head">
-          <div class="rx-ava">${avatar(S.account, 84)}<span class="rx-rk">${rankIcon(rk, 30)}</span></div>
+          <div class="rx-ava"><button class="pm-pfp big" data-act="pfpedit" title="Change profile picture">${avatar(S.account, 84)}<i>${PFP_IC}</i></button><span class="rx-rk">${rankIcon(rk, 30)}</span></div>
           <b class="rx-name">${P && P.name ? esc("@" + P.name) : short(S.account)}</b>
           <h2 class="rx-mult">${t("rxRewards", { x: String(multOf(rk, boost)) })}</h2>
           <p class="rx-sub">${rankTag(rk, 13)}<span class="dot">·</span>${I.user}<span class="num">${refs}</span> ${t("rwRefStats").toLowerCase()}</p>
@@ -2517,6 +2598,23 @@
       d.busy = false; render();
     },
     tour() { Tour.start(); },
+    pfpedit() { S.ui.menu = false; pickPfp(); },
+    async avdeploy() {
+      AD.busy = "av"; render();
+      try {
+        const signer = await Wallet.signer();
+        const tx = await sendTx(signer, await new ethers.ContractFactory(AV_ABI, AV_BYTECODE, signer).getDeployTransaction());
+        toast(t("sent"), txUrl(tx.hash));
+        const rc = await tx.wait();
+        if (!rc || !rc.contractAddress || rc.status === 0) throw new Error("The deployment transaction failed on-chain.");
+        AD.avNew = rc.contractAddress; LS.set("enrorax.avatars." + CHAIN_ID, rc.contractAddress);
+      } finally { AD.busy = ""; render(); }
+    },
+    async adrmpfp() {
+      if (!AD.sel) return;
+      await act("pfp", async () => { const signer = await Wallet.signer(), c = new ethers.Contract(AVATARS, AV_ABI, signer); const tx = await sendTx(signer, await c.adminRemove.populateTransaction(AD.sel)); await tx.wait(); return { hash: tx.hash }; }, "Picture removed");
+      PFP.delete(AD.sel.toLowerCase()); render();
+    },
     async pftab(el) { S.pfTab = el.dataset.v; LS.set("callit.pftab", S.pfTab); if (route().name !== "portfolio") { location.hash = "#/portfolio"; return; } smooth(render); try { await loadRouteData(false); } catch (e) { console.error(e); } if (route().name === "portfolio") render(); },
     pfwallets() { S.pfTab = "wallets"; LS.set("callit.pftab", "wallets"); S.ui.menu = false; renderBar(route()); if (route().name === "portfolio") render(); },
     pfrange(el) { SP.range = el.dataset.v; LS.set("callit.pfrange", SP.range); render(); },

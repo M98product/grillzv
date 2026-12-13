@@ -32,6 +32,16 @@ window.GRILLZV_CONFIG = {
     4663: "0x19507148f19913d638892cC093276f2C5eF02b39",
   },
 
+  // Profile pictures contract (deployed from the Admin tab). Empty = photos not turned on yet.
+  avatars: {
+    4663: "",
+  },
+
+  // First block the site scans for on-chain events (the RPC refuses scans from block 0).
+  fromBlock: {
+    4663: 130000000,
+  },
+
   // Account ID that sees the Admin tab (your ID is in the profile menu, top right).
   admin: "358648640",
 
