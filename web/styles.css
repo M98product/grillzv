@@ -378,3 +378,60 @@ h2.h .dim { font-size: 14px; font-weight: 500; font-family: var(--sans); letter-
   .lp-world b { font-size: 11px; } .lp-world small { display: none; }
   .lp-world:nth-child(n) { margin-top: 0; }
 }
+
+/* ───────────── v3: 3D hero, tilt cards, scroll reveals ───────────── */
+.progress { position: fixed; inset: 0 0 auto 0; height: 2px; z-index: 60; background: var(--ink); transform-origin: 0 50%; transform: scaleX(var(--page, 0)); pointer-events: none; }
+
+/* hero scene */
+.lp-pattern { perspective: 1400px; perspective-origin: 50% 40%; opacity: calc(1 - var(--sp, 0) * .75); }
+.scene { position: absolute; inset: 0; transform-style: preserve-3d; animation: scene-in 1.6s var(--ease-out) both; }
+.plane { position: absolute; left: 50%; top: 47%; width: 0; height: 0; transform-style: preserve-3d;
+  transform: translateY(calc(var(--sp, 0) * -6vh)) rotateX(var(--tilt, 63deg)) rotateY(var(--yaw, 0deg)) rotateZ(var(--spin, 0deg)) scale(calc(1 + var(--sp, 0) * .45)); }
+.ring { position: absolute; left: calc(var(--s) / -2); top: calc(var(--s) / -2); width: var(--s); height: var(--s); border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent); transform-style: preserve-3d; will-change: transform;
+  animation: ring-spin var(--dur) linear var(--delay) infinite var(--dir); }
+.ring.strong { border-color: color-mix(in srgb, var(--ink) 26%, transparent); border-width: 1.5px; }
+:root.dark .ring { border-color: color-mix(in srgb, var(--ink) 13%, transparent); }
+:root.dark .ring.strong { border-color: color-mix(in srgb, var(--ink) 24%, transparent); }
+.planet { position: absolute; left: 50%; top: 0; width: var(--pz); height: var(--pz); margin: calc(var(--pz) / -2) 0 0 calc(var(--pz) / -2); border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, color-mix(in srgb, var(--c) 35%, #fff), var(--c) 55%, color-mix(in srgb, var(--c) 60%, #000));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c) 55%, transparent);
+  animation: planet-face var(--dur) linear var(--delay) infinite var(--dir); }
+.core { position: absolute; width: 34vmax; height: 34vmax; left: -17vmax; top: -17vmax; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--ink) 5%, transparent), transparent 62%); }
+@keyframes ring-spin { from { transform: rotateZ(0deg); } to { transform: rotateZ(360deg); } }
+@keyframes planet-face {
+  from { transform: rotateZ(0deg) rotateZ(calc(-1 * var(--spin, 0deg))) rotateY(calc(-1 * var(--yaw, 0deg))) rotateX(calc(-1 * var(--tilt, 63deg))); }
+  to { transform: rotateZ(-360deg) rotateZ(calc(-1 * var(--spin, 0deg))) rotateY(calc(-1 * var(--yaw, 0deg))) rotateX(calc(-1 * var(--tilt, 63deg))); } }
+@keyframes scene-in { from { opacity: 0; transform: scale(.82); } to { opacity: 1; transform: none; } }
+
+/* hero content parallax */
+.lp-main { transform: translate3d(calc(var(--mx, 0) * -10px), calc(var(--my, 0) * -8px + var(--sp, 0) * -90px), 0); opacity: calc(1 - var(--sp, 0) * 1.1); will-change: transform; }
+.lp-worlds { transform: translate3d(calc(var(--mx, 0) * 18px), calc(var(--my, 0) * 12px), 0); }
+.lp-w { perspective: 700px; }
+.lp-w > span { transform-origin: 50% 100%; animation: rise3d .9s var(--ease-out) both; }
+@keyframes rise3d { from { transform: translateY(100%) rotateX(-75deg); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* 3D tilt + glare on cards */
+.grid, .steps3, .kpis, .two-col { perspective: 1300px; }
+.mk, .step, .tilt { transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
+.mk:hover { transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(6px); }
+.mk::before, .step::before, .tilt::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .25s;
+  background: radial-gradient(420px circle at var(--gx, 50%) var(--gy, 50%), color-mix(in srgb, var(--ink) 7%, transparent), transparent 45%); }
+.mk:hover::before, .step:hover::before, .tilt:hover::before { opacity: 1; }
+.step, .tilt { position: relative; }
+.mk:hover { box-shadow: 0 18px 40px -22px color-mix(in srgb, var(--ink) 45%, transparent); }
+
+/* scroll reveals (individual transform properties, so they stack with the tilt) */
+.rv { opacity: 0; transition: opacity .9s var(--ease-out) var(--d, 0ms), translate 1s var(--ease-out) var(--d, 0ms), rotate 1s var(--ease-out) var(--d, 0ms), scale 1s var(--ease-out) var(--d, 0ms), transform .3s var(--ease-out), border-color .15s, box-shadow .3s; }
+.rv-up { translate: 0 34px; }
+.rv-fade { translate: 0 0; }
+.rv-card { translate: 0 70px; rotate: x 22deg; scale: .94; transform-origin: 50% 100%; }
+.rv-flip { translate: 0 50px; rotate: y -38deg; transform-origin: 0 50%; }
+.rv-rise { translate: 0 46px; rotate: x -16deg; transform-origin: 50% 0; }
+.rv-side { translate: 50px 0; rotate: y 18deg; }
+.rv.in { opacity: 1; translate: 0 0; rotate: none; scale: 1; }
+.rv-now { transition: transform .3s var(--ease-out), border-color .15s, box-shadow .3s !important; }
+.lp-figs .rv-up { --d: 0ms; }
+
+@media (prefers-reduced-motion: reduce) { .lp-main, .lp-worlds, .plane { transform: none !important; } .lp-pattern { opacity: 1; } }

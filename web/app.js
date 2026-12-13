@@ -434,10 +434,16 @@
     const d = CAT_ICON[c];
     return d ? `<svg width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="${d[0]}"/>${d[1]}</svg>` : "";
   };
-  const ORBITS = (() => {
-    let s = "";
-    for (let i = 1; i <= 16; i++) s += `<ellipse cx="800" cy="450" rx="${i * 52}" ry="${i * 27}" fill="none" stroke="currentColor" stroke-width="${i % 4 === 0 ? 1.6 : 1}"/>`;
-    return `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>`;
+  // 3D orbit scene: tilted rings, each carrying a planet that stays facing the camera.
+  const SCENE = (() => {
+    const cols = ["#6f5bd8", "#0a8f5d", "#1f6fe0", "#e8742a", "#d64a8b", "#12958f"];
+    let rings = "";
+    for (let i = 1; i <= 9; i++) {
+      const dur = 46 + i * 13, delay = -((i * 37) % dur);
+      const planet = i % 2 === 1 || i === 4 ? `<i class="planet" style="--c:${cols[i % cols.length]};--pz:${8 + (i % 3) * 3}px"></i>` : "";
+      rings += `<div class="ring${i % 4 === 0 ? " strong" : ""}" style="--s:${i * 11.5 + 6}vmax;--dur:${dur}s;--delay:${delay}s;--dir:${i % 2 ? "normal" : "reverse"}">${planet}</div>`;
+    }
+    return `<div class="scene"><div class="plane"><div class="core"></div>${rings}</div></div>`;
   })();
   function thumb(m, cls = "mk-img") {
     const u = safeImg(m.imageURI);
@@ -502,7 +508,8 @@
     const cats = (CFG.categories || []).filter((c) => CAT_ICON[c]).slice(0, 6);
     const live = openMarkets();
     const ok = LIVE && S.loaded && !S.loadError;
-    const fig = (k, v) => `<div class="lp-fig"><dt>${k}</dt><dd class="num">${v}</dd></div>`;
+    const fig = (k, v, n, dp = 0, suf = "") => `<div class="lp-fig"><dt>${k}</dt><dd class="num"${ok ? ` data-count="${n}" data-dp="${dp}" data-suf="${suf}"` : ""}>${v}</dd></div>`;
+    const ethNum = (v) => Number(ethers.formatEther(v));
     const cfee = String(S.info.creatorFeeBps / 100), pfee = String(S.info.protocolFeeBps / 100);
     const hot = [...live].sort(hotSort).slice(0, 3);
     const world = (c) => {
@@ -515,7 +522,7 @@
     const faq = (n) => `<details class="faq"><summary>${t("faq" + n)}</summary><p>${t("faq" + n + "a")}</p></details>`;
     return `
       <section class="lp">
-        <div class="lp-pattern">${ORBITS}</div><div class="lp-veil"></div>
+        <div class="lp-pattern">${SCENE}</div><div class="lp-veil"></div>
         <div class="lp-main">
           <h1 class="lp-claim">${words(t("claim1"))}<br>${words(t("claim2"))}</h1>
           <p class="lp-lede">${t("lede", { cfee })}</p>
@@ -523,10 +530,10 @@
           <ul class="lp-worlds">${cats.map(world).join("")}</ul>
         </div>
         <div class="lp-foot"><dl class="lp-figs">
-          ${fig(t("fVolume"), ok ? fmtEth(S.info.totalVolume, 2) + " ETH" : "—")}
-          ${fig(t("fMarkets"), ok ? S.markets.length : "—")}
-          ${fig(t("fTraders"), ok ? S.info.accountCount : "—")}
-          ${fig(t("fLiquidity"), ok ? fmtEth(staked, 2) + " ETH" : "—")}
+          ${fig(t("fVolume"), ok ? fmtEth(S.info.totalVolume, 2) + " ETH" : "—", ok && ethNum(S.info.totalVolume), 2, " ETH")}
+          ${fig(t("fMarkets"), ok ? S.markets.length : "—", S.markets.length)}
+          ${fig(t("fTraders"), ok ? S.info.accountCount : "—", S.info.accountCount)}
+          ${fig(t("fLiquidity"), ok ? fmtEth(staked, 2) + " ETH" : "—", ok && ethNum(staked), 2, " ETH")}
         </dl></div>
       </section>
       ${ok ? tickerHtml() : ""}
@@ -546,7 +553,7 @@
         <section class="hsec two-col">
           <div>
             <h2 class="h2">${t("verifyTitle")}</h2><p class="sub">${t("verifySub")}</p>
-            <dl class="card facts">
+            <dl class="card facts tilt">
               ${fact(t("contract"), LIVE ? `<a class="lnk num" href="${esc(addrUrl(ADDRESS))}" target="_blank" rel="noopener">${short(ADDRESS)} ↗</a>` : `<span class="tag warn">${t("notDeployed")}</span>`)}
               ${fact(t("network"), esc(CHAIN.name))}
               ${fact(t("chainId"), `<span class="num">${CHAIN_ID}</span>`)}
@@ -890,6 +897,124 @@
       </div>${footer()}`;
   }
 
+  // ═════════════════════════════ motion: 3D hero, tilt, scroll reveals ═════════════════════════════
+  const Motion = (() => {
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const fine = matchMedia("(pointer: fine)").matches;
+    const root = document.documentElement.style;
+    const seen = new Set();
+    let io = null, counted = false, page = "";
+    // pointer + scroll drive a few CSS variables, smoothed in one rAF loop
+    const target = { mx: 0, my: 0 }, cur = { mx: 0, my: 0, sp: -1 };
+    function frame() {
+      cur.mx += (target.mx - cur.mx) * 0.06;
+      cur.my += (target.my - cur.my) * 0.06;
+      const hero = document.querySelector(".lp");
+      const h = hero ? hero.offsetHeight : innerHeight;
+      const sp = Math.min(1, Math.max(0, scrollY / (h * 0.9)));
+      cur.sp += (sp - cur.sp) * 0.18;
+      const doc = document.documentElement.scrollHeight - innerHeight;
+      root.setProperty("--mx", cur.mx.toFixed(4));
+      root.setProperty("--my", cur.my.toFixed(4));
+      root.setProperty("--sp", cur.sp.toFixed(4));
+      root.setProperty("--tilt", (63 - cur.my * 7 + cur.sp * 16).toFixed(3) + "deg");
+      root.setProperty("--yaw", (cur.mx * 9).toFixed(3) + "deg");
+      root.setProperty("--spin", (cur.sp * 70).toFixed(3) + "deg");
+      root.setProperty("--page", doc > 0 ? Math.min(1, scrollY / doc).toFixed(4) : "0");
+      requestAnimationFrame(frame);
+    }
+    if (!reduced) {
+      requestAnimationFrame(frame);
+      addEventListener("pointermove", (e) => {
+        target.mx = (e.clientX / innerWidth) * 2 - 1;
+        target.my = (e.clientY / innerHeight) * 2 - 1;
+      }, { passive: true });
+    }
+    // 3D tilt + glare on cards. The card's untilted rectangle is kept while hovering,
+    // so tilting it never moves its edge out from under the pointer (no flicker).
+    let tilted = null, base = null;
+    const untilt = (el) => { el.style.removeProperty("--rx"); el.style.removeProperty("--ry"); };
+    const TILT = ".mk, .step, .tilt";
+    const inside = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    if (!reduced && fine) {
+      document.addEventListener("pointermove", (e) => {
+        const x0 = e.clientX, y0 = e.clientY;
+        let el = tilted && base && inside(base, x0, y0) ? tilted
+          : (e.target.closest && e.target.closest(TILT)) || [...document.querySelectorAll(TILT)].find((c) => inside(c.getBoundingClientRect(), x0, y0)) || null;
+        if (el !== tilted) {
+          if (tilted) untilt(tilted);
+          tilted = el;
+          base = el ? el.getBoundingClientRect() : null;
+        }
+        if (!el) return;
+        const x = (e.clientX - base.left) / base.width, y = (e.clientY - base.top) / base.height;
+        const k = el.classList.contains("mk") ? 9 : 6;
+        el.style.setProperty("--ry", ((x - 0.5) * k).toFixed(2) + "deg");
+        el.style.setProperty("--rx", ((0.5 - y) * k).toFixed(2) + "deg");
+        el.style.setProperty("--gx", (x * 100).toFixed(1) + "%");
+        el.style.setProperty("--gy", (y * 100).toFixed(1) + "%");
+      }, { passive: true });
+      const reset = () => { if (tilted) untilt(tilted); tilted = null; base = null; };
+      addEventListener("scroll", reset, { passive: true });
+      document.addEventListener("pointerout", (e) => { if (!e.relatedTarget && (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= innerWidth - 1 || e.clientY >= innerHeight - 1)) reset(); });
+    }
+    // which elements reveal on scroll, and how
+    const GROUPS = [
+      [".ticker", "fade"],
+      [".hsec-head, .hsec > .h2, .two-col > div > .h2, .two-col > div > .sub", "up"],
+      [".hsec .grid > .mk, #grid .grid > .mk", "card"], [".hsec .empty", "up"],
+      [".steps3 > .step", "flip"], [".feats > .feat", "rise"],
+      [".facts", "card"], [".faqs > .faq", "up"],
+      [".page-head", "up"], [".filters", "fade"],
+      [".mp-head", "up"], [".mp .card.pad", "card"], [".mp aside", "side"], [".takes > .take", "rise"], [".mp .section > .h", "up"],
+      [".kpis > .kpi", "card"], [".two-col > .card", "card"], [".steps > li", "rise"],
+    ];
+    function reveal(name) {
+      if (io) io.disconnect();
+      io = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          e.target.classList.add("in");
+          seen.add(e.target.dataset.rvk);
+          io.unobserve(e.target);
+        }
+      }, { rootMargin: "0px 0px -6% 0px", threshold: 0.08 });
+      for (const [sel, kind] of GROUPS) {
+        document.querySelectorAll(sel).forEach((el, i) => {
+          const key = name + "|" + sel + "|" + i;
+          el.dataset.rvk = key;
+          el.classList.add("rv", "rv-" + kind);
+          el.style.setProperty("--d", (i % 6) * 80 + "ms");
+          if (seen.has(key)) el.classList.add("in", "rv-now");
+          else io.observe(el);
+        });
+      }
+    }
+    function countUp() {
+      const els = document.querySelectorAll(".lp-figs dd[data-count]");
+      if (counted || !els.length) return;
+      counted = true;
+      const t0 = performance.now(), dur = 1400;
+      const items = [...els].map((el) => ({ el, n: Number(el.dataset.count) || 0, dp: Number(el.dataset.dp), suf: el.dataset.suf || "", final: el.textContent }));
+      (function step(now) {
+        const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 4);
+        for (const it of items) {
+          if (!it.el.isConnected) continue;
+          it.el.textContent = p < 1 ? (it.n * e).toLocaleString("en-US", { minimumFractionDigits: it.dp, maximumFractionDigits: it.dp }) + it.suf : it.final;
+        }
+        if (p < 1) requestAnimationFrame(step);
+      })(t0);
+    }
+    return {
+      afterRender(name) {
+        if (reduced) return;
+        if (name !== page) { page = name; tilted = null; base = null; }
+        reveal(name);
+        if (name === "home") countUp();
+      },
+    };
+  })();
+
   // ═════════════════════════════ render ═════════════════════════════
   function render() {
     const r = route();
@@ -904,6 +1029,7 @@
       if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(keep.s, keep.e); } catch {} }
     }
     if (open.length) document.querySelectorAll("details.faq").forEach((d) => { if (open.includes(d.querySelector("summary").textContent)) d.open = true; });
+    Motion.afterRender(r.name);
   }
   let lastRoute = "";
   async function onRoute() {
