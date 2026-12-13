@@ -1387,3 +1387,75 @@ b, strong, th { font-weight: 600; }
 .cal-big .cal-d em { font-size: 17px; font-weight: 600; }
 .cal-tip { margin: 12px 0 0; font-size: 12px; color: #777a8c; }
 .rx-cl-row[hidden] { display: none; }
+
+/* ═════════════ v15 — board as one sober table (Axiom Pulse-like) ═════════════ */
+.board.full { gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--paper); }
+.board.full .col { border: 0; border-right: 1px solid var(--line); border-radius: 0 !important; background: none; }
+.board.full .col:last-child { border-right: 0; }
+.board.full .col > header { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 10px 0 14px; background: none; border-bottom: 1px solid var(--line); }
+.col-t { flex: none; }
+.col h2 { font-family: var(--sans) !important; font-size: 15px; font-weight: 500 !important; letter-spacing: -.01em !important; gap: 7px; }
+.col h2 .num { background: none; padding: 0; font-size: 13px; font-weight: 400; color: var(--dim); border-radius: 0; }
+.col-tools { flex: 1; justify-content: flex-end; }
+.col-search { flex: 0 1 190px; height: 28px; border-radius: 999px; background: none; border-color: var(--line); padding: 0 10px; }
+.col-search svg { width: 12px; height: 12px; }
+.col-search:focus-within { border-color: #526fff; }
+.col-fbtn { width: 28px; height: 28px; border: 0; border-radius: 6px; color: var(--dim); }
+.col-fbtn:hover, .col-fbtn.on { background: var(--raise); color: var(--ink); }
+.col-fbtn i { background: #526fff; top: -2px; right: -2px; min-width: 14px; height: 14px; font-size: 9px; }
+.col-empty { padding: 26px 14px; font-size: 12px; text-align: left; color: var(--dim); }
+.row { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 11px; padding: 10px 12px 10px 14px; }
+.row-img { width: 40px; height: 40px; border-radius: 6px; }
+.row h3 { font-size: 13px; font-weight: 500; letter-spacing: -.01em; }
+.row-meta { font-weight: 400; gap: 9px; margin-top: 4px; }
+.row-side b { font-family: var(--sans) !important; font-weight: 500; font-size: 17px; letter-spacing: -.02em; }
+.row-btns a { height: 22px; border-radius: 5px; font-weight: 500; padding: 0 8px; }
+.row.boosted { box-shadow: inset 2px 0 0 #2fe39a; }
+.board-top h1 { font-family: var(--sans); font-weight: 500; font-size: 18px; letter-spacing: -.02em; }
+.chip { height: 28px; padding: 0 11px; border-radius: 6px; font-weight: 500; font-size: 12px; border-color: transparent; color: var(--dim); }
+.chip:hover { border-color: transparent; background: var(--raise); }
+.chip[aria-pressed="true"] { background: var(--raise); color: var(--ink); border-color: transparent; }
+.col-f, .colf { border-bottom: 1px solid var(--line); }
+
+/* ═════════════ admin v2 ═════════════ */
+.ad-page { display: flex; flex-direction: column; grid-template-columns: none; border-radius: 8px; background: var(--paper); }
+.ad-top { display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 12px 0 6px; border-bottom: 1px solid var(--line); flex: none; }
+.ad-top .sp { flex: 1; }
+.ad-tabs { display: flex; height: 100%; }
+.ad-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 14px; font-family: inherit; font-size: 14px; font-weight: 500; color: var(--dim); cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+.ad-tabs button:hover { color: var(--soft); }
+.ad-tabs button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
+.ad-tabs i { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--raise); color: var(--soft); }
+.ad-mode { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: #f5a524; }
+.ad-mode i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ad-mode.ok { color: #2fe39a; }
+.ad-split { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.2fr 1fr; }
+.ad-split .ad-left { border-right: 1px solid var(--line); }
+.ad-find { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); font-size: 12px; }
+.ad-find .col-search { flex: 1; max-width: 360px; }
+.ad-th, .ad-row { grid-template-columns: 34px minmax(0, 1.7fr) 110px 70px 56px 76px 74px; padding: 0 14px; }
+.ad-th { background: var(--paper); height: 30px; font-weight: 500; }
+.ad-row { height: 48px; border-bottom-color: var(--line-soft); }
+.ad-u b { font-weight: 500; font-size: 13px; }
+.ad-single { flex: 1; overflow: auto; padding: 8px 0; max-width: 760px; }
+.ad-single .ad-card ol { margin: 0; padding-left: 18px; font-size: 12px; color: var(--soft); line-height: 1.8; }
+.ad-card { border-radius: 8px; background: var(--panel); }
+.ad-card h3 { font-weight: 500; }
+.ad-det { padding: 20px; gap: 18px; }
+.ad-who b { font-weight: 500; }
+.ad-stats { grid-template-columns: repeat(3, 1fr); gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.ad-stats > div { border: 0; border-radius: 0; background: none; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); padding: 12px 14px; }
+.ad-stats > div:nth-child(3n) { border-right: 0; }
+.ad-stats > div:nth-last-child(-n+3) { border-bottom: 0; }
+.ad-stats b { font-weight: 500; font-size: 16px; }
+.ad-edit { gap: 0; padding: 0; border-radius: 8px; background: none; border: 1px solid var(--line); }
+.ad-edit h4 { margin: 0; padding: 12px 14px; font-size: 13px; font-weight: 500; border-bottom: 1px solid var(--line-soft); }
+.ad-edit .ad-f { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 4px 12px; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
+.ad-edit .ad-f label { font-size: 13px; color: var(--soft); }
+.ad-edit .ad-f small { grid-column: 2; font-size: 11px; color: var(--dim); }
+.ad-f input, .ad-f select { border-radius: 7px; height: 32px; background: var(--sunk); border-color: var(--line-strong); }
+.ad-f input:focus, .ad-f select:focus { outline: 0; border-color: #526fff; }
+.ad-unit { align-self: center; color: var(--dim); font-size: 13px; margin-left: -4px; }
+.ad-note { margin: 0; padding: 10px 14px; font-size: 12px; color: var(--dim); }
+.ad-note.warn { color: #f5a524; }
+.ad-det > h4 { font-weight: 500; }

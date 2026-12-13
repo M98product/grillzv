@@ -767,40 +767,51 @@
         <div><span>Referrals</span><b class="num">${x.refs}</b></div>
       </div>
       <div class="ad-edit">
+        <h4>Edit this account</h4>
         <form class="ad-f" data-adf="name"><label>Username</label><div><input id="ad-name" name="v" value="${esc(x.name)}" placeholder="a-z 0-9 _ (3 to 16)" ${dis}><button class="btn primary sm" ${dis}>Save</button>${x.name ? `<button type="button" class="btn sm" data-act="adclear" ${dis}>Remove</button>` : ""}</div></form>
-        <form class="ad-f" data-adf="xp"><label>Add XP</label><div><input id="ad-xp" name="v" inputmode="numeric" placeholder="500" ${dis}><button class="btn primary sm" ${dis}>Add</button><button type="button" class="btn sm" data-act="adresetxp" ${dis || (!x.bonus ? "disabled" : "")}>Reset admin XP</button></div></form>
-        <form class="ad-f" data-adf="rank"><label>Set rank</label><div><select name="v" ${dis}>${RANKS.map((r, i) => `<option value="${i}" ${i === x.rank ? "selected" : ""}>${r.n} · ${r.x}X</option>`).join("")}</select><button class="btn primary sm" ${dis}>Apply</button></div></form>
-        <form class="ad-f" data-adf="boost"><label>XP boost (%, 0 to 1000) · raises rank and rewards</label><div><input id="ad-boost" name="v" inputmode="numeric" value="${x.boost || ""}" placeholder="50" ${dis}><button class="btn primary sm" ${dis}>Save</button></div></form>
-        ${!can ? `<p class="soft">Editing needs the rewards contract v2 and its owner wallet (see the box on the left).</p>` : AD.busy ? `<p class="soft">Waiting for the transaction…</p>` : ""}
+        <form class="ad-f" data-adf="rank"><label>Rank</label><div><select name="v" ${dis}>${RANKS.map((r, i) => `<option value="${i}" ${i === x.rank ? "selected" : ""}>${r.n} · ${r.x}X · from ${xpTable()[i].toLocaleString("en-US")} XP</option>`).join("")}</select><button class="btn primary sm" ${dis}>Apply</button></div></form>
+        <form class="ad-f" data-adf="xp"><label>Add XP</label><div><input id="ad-xp" name="v" inputmode="numeric" placeholder="500" ${dis}><button class="btn primary sm" ${dis}>Add</button><button type="button" class="btn sm" data-act="adresetxp" ${dis || (!x.bonus ? "disabled" : "")}>Reset to 0</button></div><small>Given by admin so far: ${x.bonus.toLocaleString("en-US")} XP</small></form>
+        <form class="ad-f" data-adf="boost"><label>XP boost</label><div><input id="ad-boost" name="v" inputmode="numeric" value="${x.boost || ""}" placeholder="0" ${dis}><span class="ad-unit">%</span><button class="btn primary sm" ${dis}>Save</button></div><small>Multiplies all their XP: 100% doubles it. Raises rank and points together.</small></form>
+        ${!can ? `<p class="ad-note warn">Connect the admin wallet to edit.</p>` : AD.busy ? `<p class="ad-note">${Site.on() ? "Sign the message in your wallet…" : "Confirm the transaction in your wallet…"}</p>` : `<p class="ad-note">${Site.on() ? "Free: you only sign a message." : "Each change is a transaction (network fee). Turn on free mode in Settings."}</p>`}
       </div>
       <h4>Portfolio</h4>${pos}
     </div>`;
   }
   function pageAdmin() {
     if (!isAdmin()) return `<div class="wrap"><div class="empty"><b>Not available</b></div></div>`;
+    const tab = AD.tab || "people", site = Site.on();
     const q = AD.q.toLowerCase().trim();
     const list = (AD.list || []).filter((x) => !q || x.addr.toLowerCase().includes(q) || (x.name || "").toLowerCase().includes(q) || idOf(x.addr).includes(q));
-    const rows = list.map((x) => `<div class="ad-row${same(x.addr, AD.sel) ? " sel" : ""}" data-act="adpick" data-v="${x.addr}">
-        <span class="num dim">#${x.order}</span>
-        <span class="ad-u">${avatar(x.addr, 26)}<span><b>${x.name ? "@" + esc(x.name) : short(x.addr)}</b><i class="num">ID ${idOf(x.addr)}</i></span></span>
+    const waiting = S.markets.filter((m) => statusOf(m) === "closed").length;
+    const tabs = [["people", "People", AD.list ? AD.list.length : ""], ["markets", "Markets", waiting || ""], ["settings", "Settings", ""]].map(([k, l, n]) => `<button data-act="adtab" data-v="${k}" aria-pressed="${tab === k}">${l}${n !== "" ? `<i class="num">${n}</i>` : ""}</button>`).join("");
+    const head = `<header class="ad-top"><nav class="ad-tabs">${tabs}</nav><span class="sp"></span>
+      <span class="ad-mode ${site ? "ok" : ""}" title="${site ? "Profile changes are saved by the site: free, you only sign." : "Each change is a transaction from your wallet."}"><i></i>${site ? "Free mode · site database" : "On-chain mode · each change is a transaction"}</span>
+      <button class="btn sm" data-act="adreload">${AD.list ? "Refresh" : "Loading…"}</button></header>`;
+    let body;
+    if (tab === "markets") body = `<div class="ad-single">${adminMarketsHtml() || `<div class="ad-card"><h3>Markets</h3><p>Connect the wallet that owns the markets contract to withdraw fees and resolve questions.</p></div>`}</div>`;
+    else if (tab === "settings") body = `<div class="ad-single">
+        <div class="ad-card ${site ? "" : "warn"}"><h3>Free profiles and XP</h3>${site
+          ? `<p>Connected. Usernames, photos, referrals, XP and ranks are saved by the site. Nobody pays a fee; XP from trades is counted automatically.</p>`
+          : `<p>Not connected yet, so every username, photo and XP change is still a transaction with a network fee. To make it free and automatic:</p><ol><li>Vercel → project <b>grillzv-482q</b> → <b>Storage</b></li><li>Create an <b>Upstash Redis</b> database (free plan) and connect it to the project</li><li><b>Deployments</b> → ⋯ → <b>Redeploy</b></li></ol><p>The site switches by itself after that.</p>`}</div>
+        ${site ? "" : adminSetupHtml() + adminAvatarsHtml() + adminVaultHtml()}</div>`;
+    else {
+      const rows = list.map((x) => `<div class="ad-row${same(x.addr, AD.sel) ? " sel" : ""}" data-act="adpick" data-v="${x.addr}">
+        <span class="num dim">${x.order}</span>
+        <span class="ad-u">${avatar(x.addr, 28)}<span><b>${x.name ? "@" + esc(x.name) : short(x.addr)}</b><i class="num">${short(x.addr)} · ID ${idOf(x.addr)}</i></span></span>
         <span>${rankTag(x.rank, 12)}</span>
-        <span class="r num">${x.xp.toLocaleString("en-US")}</span>
+        <span class="r num">${x.eff.toLocaleString("en-US")}</span>
         <span class="r num">${x.trades}</span>
         <span class="r num">${fmtEth(x.volume, 3)}</span>
         <span class="r num">${x.marketsCreated}</span>
       </div>`).join("");
-    return `<div class="ad-page">
-      <section class="ad-left">
-        <header class="wl-bar"><h2>People <span class="num dim">${AD.list ? AD.list.length : "…"}</span></h2><span class="sp"></span>
-          <label class="col-search wl-search">${I.search}<input id="ad-q" data-adq="1" placeholder="Name, address or ID" value="${esc(AD.q)}" autocomplete="off"></label>
-          <button class="btn sm" data-act="adreload">${AD.list ? "Refresh" : "Loading…"}</button></header>
-        ${adminSetupHtml()}${adminAutoHtml()}${adminAvatarsHtml()}${adminVaultHtml()}
-        <div class="ad-th"><span>Joined</span><span>User</span><span>Rank</span><span class="r">XP</span><span class="r">Trades</span><span class="r">Volume</span><span class="r">Questions</span></div>
-        <div class="ad-rows">${AD.list == null ? '<div class="skel" style="height:300px;margin:12px"></div>' : rows || `<p class="wl-none">${q ? "No match." : "Nobody yet."}</p>`}</div>
-        ${adminMarketsHtml()}
-      </section>
-      <section class="ad-right">${adminDetailHtml()}</section>
-    </div>`;
+      body = `<div class="ad-split"><section class="ad-left">
+          <div class="ad-find"><label class="col-search">${I.search}<input id="ad-q" data-adq="1" placeholder="Search by name, address or ID" value="${esc(AD.q)}" autocomplete="off"></label><span class="dim num">${list.length} of ${AD.list ? AD.list.length : 0}</span></div>
+          <div class="ad-th"><span>#</span><span>User</span><span>Rank</span><span class="r">XP</span><span class="r">Trades</span><span class="r">Volume</span><span class="r">Questions</span></div>
+          <div class="ad-rows">${AD.list == null ? '<div class="skel" style="height:300px;margin:12px"></div>' : rows || `<p class="wl-none">${q ? "No match." : "Nobody yet."}</p>`}</div>
+        </section>
+        <section class="ad-right">${adminDetailHtml()}</section></div>`;
+    }
+    return `<div class="ad-page">${head}${body}</div>`;
   }
   async function vaultAdmin(method, args, value) {
     AD.busy = "vault"; render();
@@ -2910,6 +2921,7 @@
     spday(el) { SP.day = SP.day === el.dataset.v ? "" : el.dataset.v; render(); },
     curswap() { S.cur = S.cur === "EUR" ? "ETH" : "EUR"; LS.set("callit.cur", S.cur); if (S.cur === "EUR" && !S.eur) refreshUsd(); render(); },
     async adpick(el) { AD.sel = el.dataset.v; AD.det = null; render(); await loadAdminDetail(AD.sel); if (route().name === "admin") render(); },
+    adtab(el) { AD.tab = el.dataset.v; render(); },
     async adreload() { AD.list = AD.list || null; await loadAdmin(true); render(); },
     async adclear() { await adminTx("name", "adminSetName", [AD.sel, ""]); },
     async adresetxp() { await adminTx("xp", "setBonusXp", [AD.sel, 0]); },
