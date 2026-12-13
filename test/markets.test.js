@@ -148,6 +148,22 @@ test("slippage, closing time, expiry, admin", async () => {
   assert.equal(await c.owner(), alice.address);
 });
 
+test("batch creation splits liquidity evenly", async () => {
+  const c = await deploy();
+  const creator = signers[1];
+  const close = (await now()) + 3600;
+  const qs = ["First default question?", "Second default question?", "Third default question?"];
+  await (await c.connect(creator).createMarkets(qs, ["r1", "r2", "r3"], ["Crypto", "Tech", "World"], [close, close, close], { value: E("0.3") })).wait();
+  assert.equal(await c.marketCount(), 3n);
+  const m = await c.getMarket(1);
+  assert.equal(m.question, qs[1]);
+  assert.equal(m.liquidity, E("0.1"));
+  assert.equal(m.creator, creator.address);
+  await reverts(c.connect(creator).createMarkets(qs, ["r1", "r2"], ["a", "b", "c"], [close, close, close], { value: E("0.3") }), "BadParams");
+  await reverts(c.connect(creator).createMarkets(qs, ["", "", ""], ["", "", ""], [close, close, close], { value: 1000n }), "BadParams");
+  await assertSolvent(c, [creator.address]);
+});
+
 test("fuzz: solvency holds through random trading, every outcome pays out", async () => {
   let seed = 12345;
   const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };

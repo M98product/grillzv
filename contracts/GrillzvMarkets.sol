@@ -196,13 +196,39 @@ contract GrillzvMarkets {
         string calldata imageURI,
         uint40 closeTime
     ) external payable nonReentrant returns (uint256 id) {
+        id = _create(question, description, category, imageURI, closeTime, msg.value);
+    }
+
+    /// @notice Open several markets in one transaction; `msg.value` is split evenly between them.
+    function createMarkets(
+        string[] calldata questions,
+        string[] calldata descriptions,
+        string[] calldata categories,
+        uint40[] calldata closeTimes
+    ) external payable nonReentrant returns (uint256 firstId) {
+        uint256 n = questions.length;
+        if (n == 0 || n > 20 || descriptions.length != n || categories.length != n || closeTimes.length != n) revert BadParams();
+        uint256 each = msg.value / n;
+        if (each * n != msg.value) revert BadParams();
+        firstId = _markets.length;
+        for (uint256 i = 0; i < n; i++) _create(questions[i], descriptions[i], categories[i], "", closeTimes[i], each);
+    }
+
+    function _create(
+        string calldata question,
+        string calldata description,
+        string calldata category,
+        string memory imageURI,
+        uint40 closeTime,
+        uint256 value
+    ) private returns (uint256 id) {
         uint256 qLen = bytes(question).length;
         if (qLen < 8 || qLen > 200) revert BadParams();
         if (bytes(description).length > 2000) revert BadParams();
         if (bytes(category).length > 32) revert BadParams();
         if (bytes(imageURI).length > 300) revert BadParams();
         if (closeTime <= block.timestamp) revert BadParams();
-        if (msg.value < minLiquidity || msg.value > type(uint96).max) revert BadParams();
+        if (value < minLiquidity || value > type(uint96).max) revert BadParams();
 
         id = _markets.length;
         Market storage m = _markets.push();
@@ -211,17 +237,17 @@ contract GrillzvMarkets {
         m.closeTime = closeTime;
         m.creatorFeeBps = creatorFeeBps;
         m.protocolFeeBps = protocolFeeBps;
-        m.poolYes = uint128(msg.value);
-        m.poolNo = uint128(msg.value);
-        m.collateral = uint128(msg.value);
-        m.liquidity = uint128(msg.value);
+        m.poolYes = uint128(value);
+        m.poolNo = uint128(value);
+        m.collateral = uint128(value);
+        m.liquidity = uint128(value);
         m.question = question;
         m.description = description;
         m.category = category;
         m.imageURI = imageURI;
         _account(msg.sender).marketsCreated += 1;
 
-        emit MarketCreated(id, msg.sender, question, closeTime, msg.value);
+        emit MarketCreated(id, msg.sender, question, closeTime, value);
     }
 
     // ───────────────────────────── trade ─────────────────────────────

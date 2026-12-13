@@ -46,6 +46,14 @@ Dans les deux cas, colle ensuite l'adresse obtenue dans `web/config.js` :
 contracts: { 46630: "0xTonAdresse", 4663: "" },
 ```
 
+### Questions par défaut
+
+`web/config.js` contient une liste `defaultMarkets` (8 questions avec leurs règles et dates). Ce ne sont pas des marchés tant qu'elles ne sont pas ouvertes on-chain :
+
+- page « Deploy », étape 4 : ouvre toutes les questions en une transaction (liquidité au choix, 0,005 ETH par marché par défaut) ;
+- ou `CONTRACT=0x... PRIVATE_KEY=0x... npm run seed:testnet` ;
+- elles sont aussi proposées en un clic sur la page d'accueil et la page « Create ».
+
 Le wallet qui déploie devient **l'admin** : lui seul déclare les résultats et retire les frais protocole.
 
 ## 3. Mettre le site en ligne

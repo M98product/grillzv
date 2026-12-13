@@ -96,6 +96,15 @@
     faq3: "What are the fees?", faq3a: "A percentage of each trade, split between the market's creator and the protocol. The exact figures for this contract are shown above and on every market.",
     faq4: "Can I leave before the market closes?", faq4a: "Yes. You can sell your shares back to the market maker at the current price at any time before trading closes.",
     live: "live", ticker: "Latest trades",
+    heroTagLive: "Live on {net}", heroTagOff: "Built for Robinhood Chain · contract not deployed yet",
+    heroL1: "Ask anything.", heroL2a: "Get paid", heroL2b: "when", heroL3: "they trade it.",
+    heroSub: "Turn any question into a Yes / No market in one transaction. <b>You earn {cfee}% of every trade on it</b>, and traders win 1 ETH per correct share.",
+    askPh: "Will … ?", askBtn: "Open market →", tryIdeas: "Try:",
+    rwTop: "Creator rewards", rwYour: "Your market", rwQ: "Will my question go viral?", rwVol: "If it trades", rwEarn: "You earn", rwNote: "{cfee}% of volume, paid by the contract and withdrawable any time. Estimate from the fee setting, not a promise of volume.",
+    chipYes: "Yes", chipNo: "No", chipFee: "+{cfee}% to the creator",
+    ideas: "Need an idea? Start from a default question", ideasEmpty: "Open one of the default questions", useIdea: "Use",
+    d4: "Open the default markets", d4p: "Optional. Opens the {n} default questions as real markets in one transaction. You are their creator: you earn the creator fee on every trade and get the liquidity back at resolution.",
+    d4liq: "Liquidity per market (ETH)", d4btn: "Open {n} markets · {total} ETH", d4done: "{n} default markets are open.", d4none: "No default question with a future date in config.js.",
     storyEyebrow: "The life of a market", example: "Example", exampleQ: "Will it rain in Paris this Saturday?", demoOpen: "Open", demoResolved: "Resolved",
     demoBackTitle: "Yes wins", demoBackSub: "Each Yes share pays out 1 ETH from the contract. No shares pay nothing.", demoClaim: "Claim winnings",
     soFar: "The chain so far", soFarSub: "Read from the contract a few seconds ago.", bnVolume: "ETH traded", bnTrades: "Trades", bnMarkets: "Markets opened", bnTraders: "Traders", bnTakes: "Takes posted", bnStaked: "ETH at stake",
@@ -318,11 +327,18 @@
     info: { owner: "", minLiquidity: 10n ** 15n, creatorFeeBps: 100, protocolFeeBps: 100, protocolFees: 0n, totalVolume: 0n, totalTrades: 0, accountCount: 0 },
     feed: [], heat: new Map(), // marketId -> ETH traded in the last 24h
     trades: {}, takes: {}, leaders: null, homeTakes: [],
-    ui: { cat: "all", q: "", sort: "hot", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
+    ui: { rw: 50, cat: "all", q: "", sort: "hot", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
     busy: null,
     form: { q: "", d: "", cat: (CFG.categories || ["Crypto"])[0], img: "", t: "", l: "", err: "" },
-    dep: { account: null, bal: null, address: LOCAL_ADDR && !isAddr(CONFIG_ADDR) ? LOCAL_ADDR : "", busy: false, err: "", manual: "" },
+    dep: { liq: "0.005", seeding: false, seeded: 0, account: null, bal: null, address: LOCAL_ADDR && !isAddr(CONFIG_ADDR) ? LOCAL_ADDR : "", busy: false, err: "", manual: "" },
   };
+  const DEFAULTS = (CFG.defaultMarkets || []).map((d, i) => ({ ...d, i, t: Math.floor(Date.parse(d.closes) / 1000) })).filter((d) => d.q && d.t > nowS() + 3600);
+  const ideasLeft = () => { const open = new Set(S.markets.map((m) => m.question)); return DEFAULTS.filter((d) => !open.has(d.q)); };
+  const ideasHtml = (title) => {
+    const list = ideasLeft();
+    return list.length ? `<div class="ideas"><p class="ideas-t">${title}</p><ul>${list.map((d) => `<li><button type="button" data-act="idea" data-i="${d.i}">${catIcon(d.category, 22)}<span>${esc(d.q)}</span><i>${t("useIdea")} →</i></button></li>`).join("")}</ul></div>` : "";
+  };
+  const rwEarn = () => ((S.ui.rw * S.info.creatorFeeBps) / 10000).toFixed(2);
   const isOwner = () => same(S.account, S.info.owner);
   const marketById = (id) => S.markets.find((m) => m.id === id);
   const heatOf = (m) => S.heat.get(m.id) || 0n;
@@ -444,113 +460,6 @@
     const d = CAT_ICON[c];
     return d ? `<svg width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="${d[0]}"/>${d[1]}</svg>` : "";
   };
-  // Hero background: a rotating 3D globe of points, with Yes / No arcs flying across it (canvas).
-  const SCENE = `<canvas class="globe" aria-hidden="true"></canvas>`;
-  const Globe = (() => {
-    let canvas = null, ctx = null, raf = 0, w = 0, h = 0, dpr = 1, angle = 0, last = 0, spawnAt = 0, colors = null, colorsAt = 0;
-    const N = 2400, pts = [], arcs = [];
-    const GOLD = Math.PI * (3 - Math.sqrt(5));
-    for (let i = 0; i < N; i++) {           // evenly spread points (Fibonacci sphere)
-      const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = GOLD * i;
-      pts.push([Math.cos(th) * r, y, Math.sin(th) * r]);
-    }
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const num = (k) => parseFloat(document.documentElement.style.getPropertyValue(k)) || 0;
-    function readColors() {
-      const cs = getComputedStyle(document.documentElement);
-      colors = { ink: cs.getPropertyValue("--ink").trim() || "#16131b", up: cs.getPropertyValue("--up").trim() || "#08794f", down: cs.getPropertyValue("--down").trim() || "#c2351c" };
-    }
-    function resize() {
-      const r = canvas.getBoundingClientRect();
-      dpr = Math.min(2, devicePixelRatio || 1);
-      w = r.width; h = r.height;
-      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-    }
-    function spawn() {
-      const a = pts[(Math.random() * N) | 0], b = pts[(Math.random() * N) | 0];
-      const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-      if (dot > 0.6 || dot < -0.6) return;                 // keep arcs a pleasant length
-      arcs.push({ a, b, om: Math.acos(dot), t: 0, yes: Math.random() < 0.55, life: 2.6 + Math.random() * 1.4 });
-      if (arcs.length > 10) arcs.shift();
-    }
-    function slerp(a, b, om, t) {
-      const so = Math.sin(om), k1 = Math.sin((1 - t) * om) / so, k2 = Math.sin(t * om) / so;
-      return [a[0] * k1 + b[0] * k2, a[1] * k1 + b[1] * k2, a[2] * k1 + b[2] * k2];
-    }
-    function draw(now) {
-      raf = requestAnimationFrame(draw);
-      if (!canvas.isConnected) return stop();
-      const sp = num("--sp");
-      if (scrollY > h * 1.2) return;                       // off screen: skip work
-      const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
-      if (now - colorsAt > 800) { readColors(); colorsAt = now; }
-      angle += dt * 0.12;
-      const mx = num("--mx"), my = num("--my");
-      const yaw = angle + mx * 0.5, pitch = -0.35 + my * 0.25 + sp * 0.5;
-      const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), spn = Math.sin(pitch);
-      const R = Math.min(w * 0.3, h * 0.4) * (1 + sp * 0.5), cx = w / 2, cyc = h * 0.47 - sp * h * 0.08, cam = 3.2;
-      const proj = (p) => {
-        const x1 = p[0] * cy + p[2] * sy, z1 = -p[0] * sy + p[2] * cy;
-        const y2 = p[1] * cp - z1 * spn, z2 = p[1] * spn + z1 * cp;
-        const f = cam / (cam - z2);
-        return [cx + x1 * R * f, cyc - y2 * R * f, z2, f];
-      };
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      // soft volume + rim so it reads as a solid sphere
-      const sil = (R * cam) / Math.sqrt(cam * cam - 1);
-      const g = ctx.createRadialGradient(cx - sil * 0.35, cyc - sil * 0.4, sil * 0.1, cx, cyc, sil * 1.05);
-      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, colors.ink);
-      ctx.globalAlpha = 0.06; ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(cx, cyc, sil, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.12; ctx.strokeStyle = colors.ink; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(cx, cyc, sil, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = colors.ink;
-      for (let i = 0; i < N; i++) {
-        const [x, y, z, f] = proj(pts[i]);
-        const front = (z + 1) / 2;                          // 0 back … 1 front
-        ctx.globalAlpha = 0.07 + front * front * 0.55;
-        const s = (0.8 + front * 1.4) * f;
-        ctx.fillRect(x - s / 2, y - s / 2, s, s);
-      }
-      // trades flying across the globe
-      if (!reduced && now > spawnAt) { spawn(); spawnAt = now + 380 + Math.random() * 520; }
-      for (const arc of arcs) {
-        arc.t += dt / arc.life;
-        const head = Math.min(1, arc.t * 1.6), tail = Math.max(0, arc.t * 1.6 - 0.55);
-        if (tail >= 1) continue;
-        const col = arc.yes ? colors.up : colors.down;
-        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineCap = "round";
-        ctx.beginPath();
-        let first = true, hp = null;
-        for (let k = 0; k <= 24; k++) {
-          const u = tail + (head - tail) * (k / 24);
-          const p = slerp(arc.a, arc.b, arc.om, u), lift = 1 + Math.sin(u * Math.PI) * 0.22;
-          const q = proj([p[0] * lift, p[1] * lift, p[2] * lift]);
-          if (first) { ctx.moveTo(q[0], q[1]); first = false; } else ctx.lineTo(q[0], q[1]);
-          hp = q;
-        }
-        ctx.globalAlpha = 0.9 * (1 - tail);
-        ctx.stroke();
-        if (head < 1 && hp) { ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(hp[0], hp[1], 2.6, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = colors.ink; }
-      }
-      for (let i = arcs.length - 1; i >= 0; i--) if (arcs[i].t * 1.6 - 0.55 >= 1) arcs.splice(i, 1);
-      ctx.globalAlpha = 1;
-      if (reduced) stop();
-    }
-    function stop() { cancelAnimationFrame(raf); raf = 0; }
-    addEventListener("resize", () => { if (canvas && canvas.isConnected) resize(); });
-    return {
-      mount() {
-        const c = document.querySelector("canvas.globe");
-        if (!c) { if (raf) stop(); canvas = null; return; }
-        if (c === canvas && raf) return;
-        canvas = c; ctx = c.getContext("2d");
-        readColors(); resize();
-        if (!raf) { last = 0; raf = requestAnimationFrame(draw); }
-      },
-    };
-  })();
   function thumb(m, cls = "mk-img") {
     const u = safeImg(m.imageURI);
     const letter = esc((m.category || m.question || "?")[0].toUpperCase());
@@ -629,20 +538,38 @@
     const takesTotal = S.markets.reduce((a, m) => a + m.takeCount, 0);
     const bn = (label, text, n, dp = 0) => `<div class="bn"><b class="num" data-count="${n}" data-dp="${dp}" data-lazy="1">${text}</b><span>${label}</span></div>`;
     return `
-      <section class="lp">
-        <div class="lp-pattern">${SCENE}</div><div class="lp-veil"></div>
-        <div class="lp-main">
-          <h1 class="lp-claim">${words(t("claim1"))}<br>${words(t("claim2"))}</h1>
-          <p class="lp-lede">${t("lede", { cfee })}</p>
-          <div class="lp-cta"><a class="lp-go" href="#/markets">${t("explore")}</a><a class="lp-ghost" href="#/create">${t("createMarket")} →</a></div>
-          <ul class="lp-worlds">${cats.map(world).join("")}</ul>
+      <section class="hero">
+        <div class="hero-bg"></div><div class="hero-blob"></div>
+        <div class="hero-in">
+          <div>
+            <span class="hero-tag ${LIVE ? "" : "off"}"><i></i>${LIVE ? t("heroTagLive", { net: esc(CHAIN.name) }) : t("heroTagOff")}</span>
+            <h1 class="hero-h"><span class="ln"><span>${t("heroL1")}</span></span><span class="ln"><span><mark>${t("heroL2a")}</mark> ${t("heroL2b")}</span></span><span class="ln"><span>${t("heroL3")}</span></span></h1>
+            <p class="hero-sub">${t("heroSub", { cfee })}</p>
+            <form class="ask" id="askForm"><input id="hq" data-in="hq" maxlength="200" autocomplete="off" placeholder="${t("askPh")}" value="${esc(S.form.q)}"><button type="submit">${t("askBtn")}</button></form>
+            ${DEFAULTS.length ? `<div class="ask-ideas"><span>${t("tryIdeas")}</span>${ideasLeft().slice(0, 3).map((d) => `<button type="button" data-act="idea" data-i="${d.i}" title="${esc(d.q)}">${esc(d.q)}</button>`).join("")}</div>` : ""}
+          </div>
+          <div class="hero-stage" aria-hidden="false">
+            <div class="rw-wrap">
+              <span class="chipf c1">${t("chipYes")} <span class="num">0.62</span></span>
+              <div class="rw">
+                <div class="rw-top"><span>${t("rwTop")}</span><span>${t("rwYour")}</span></div>
+                <p class="rw-q">${t("rwQ")}</p>
+                <div class="rw-row"><span>${t("rwVol")}</span><b class="num"><span id="rwVol">${S.ui.rw}</span> ETH</b></div>
+                <input type="range" min="1" max="500" step="1" value="${S.ui.rw}" data-in="rw" aria-label="${t("rwVol")}">
+                <div class="rw-earn"><span>${t("rwEarn")}</span><b class="num"><span id="rwEarn">${rwEarn()}</span> ETH</b></div>
+                <p class="rw-note">${t("rwNote", { cfee })}</p>
+              </div>
+              <span class="chipf c2">${t("chipNo")} <span class="num">0.38</span></span>
+              <span class="chipf c3">${t("chipFee", { cfee })}</span>
+            </div>
+          </div>
         </div>
-        <div class="lp-foot"><dl class="lp-figs">
+        <dl class="hero-figs lp-figs">
           ${fig(t("fVolume"), ok ? fmtEth(S.info.totalVolume, 2) + " ETH" : "—", ok && ethNum(S.info.totalVolume), 2, " ETH")}
           ${fig(t("fMarkets"), ok ? S.markets.length : "—", S.markets.length)}
           ${fig(t("fTraders"), ok ? S.info.accountCount : "—", S.info.accountCount)}
           ${fig(t("fLiquidity"), ok ? fmtEth(staked, 2) + " ETH" : "—", ok && ethNum(staked), 2, " ETH")}
-        </dl></div>
+        </dl>
       </section>
       ${ok ? tickerHtml() : ""}
       <div class="wrap home">
@@ -795,7 +722,7 @@
   function gridHtml() {
     if (!S.loaded) return S.loadError ? `<div class="empty"><b>${t("rpcError")}</b></div>` : `<div class="grid">${'<div class="skel"></div>'.repeat(6)}</div>`;
     const list = filteredMarkets();
-    if (!list.length) return S.markets.length ? `<div class="empty">${t("noMatch")}</div>` : `<div class="empty"><b>${t("noMarkets")}</b>${t("noMarketsSub")}<br><a class="btn primary" href="#/create">${t("createMarket")}</a></div>`;
+    if (!list.length) return S.markets.length ? `<div class="empty">${t("noMatch")}</div>` : `<div class="empty"><b>${t("noMarkets")}</b>${t("noMarketsSub")}<br><a class="btn primary" href="#/create">${t("createMarket")}</a></div>${ideasHtml(t("ideasEmpty"))}`;
     return `<div class="grid">${list.map(marketCard).join("")}</div>`;
   }
   function pageMarkets() {
@@ -977,7 +904,7 @@
     return `
       <div class="wrap">${banner()}
         <div class="page-head"><div><h1 class="title">${t("createTitle")}</h1><p class="sub">${t("createSub", { fee: String(S.info.creatorFeeBps / 100) })}</p></div></div>
-        <form class="form" id="createForm" novalidate>
+        <div class="create-cols"><form class="form" id="createForm" novalidate>
           <div class="fld"><label for="f-q">${t("qLabel")}<span>${t("qHint")}</span></label><input class="field" id="f-q" data-form="q" maxlength="200" placeholder="${esc(t("qPh"))}" value="${esc(f.q)}"></div>
           <div class="fld"><label for="f-d">${t("dLabel")}<span>${t("dHint")}</span></label><textarea class="field" id="f-d" data-form="d" maxlength="2000" placeholder="${esc(t("dPh"))}">${esc(f.d)}</textarea></div>
           <div class="two">
@@ -994,6 +921,7 @@
             ? `<button class="btn primary" type="submit" ${S.busy ? "disabled" : ""}>${S.busy === "create" ? '<span class="spin"></span>' : ""}${t("submitCreate")}</button>`
             : `<button class="btn primary" type="button" data-act="connect">${t("connectWallet")}</button>`}</div>
         </form>
+        ${ideasHtml(t("ideas"))}</div>
       </div>${footer()}`;
   }
 
@@ -1076,6 +1004,13 @@
               ? `<p>${t("dDoneP", { id: String(CHAIN_ID) })}</p><code class="addr">${esc(d.address)}</code><button class="btn primary sm" data-act="reload">${t("openSite")}</button> <button class="btn sm" data-act="dforget">${t("backDemo")}</button>`
               : `<p>${t("d3p")}</p><button class="btn primary sm" data-act="deploy" ${!done1 || d.busy ? "disabled" : ""}>${d.busy ? `<span class="spin"></span>${t("deploying")}` : t("deployBtn", { net })}</button>`}
             ${d.err ? `<p class="err" style="text-align:left">${esc(d.err)}</p>` : ""}</li>
+          ${done3 ? `<li class="card ${d.seeded ? "done" : ""}"><b>${t("d4")}</b>
+            ${d.seeded ? `<p>${t("d4done", { n: String(d.seeded) })}</p>`
+              : !DEFAULTS.length ? `<p>${t("d4none")}</p>`
+              : `<p>${t("d4p", { n: String(DEFAULTS.length) })}</p>
+                 <div class="fld" style="max-width:260px;margin-bottom:12px"><label for="dliq">${t("d4liq")}</label><input class="field num" id="dliq" data-in="dliq" inputmode="decimal" value="${esc(d.liq)}"></div>
+                 ${d.account ? `<button class="btn primary sm" data-act="dseed" ${d.seeding || !parseAmount(d.liq) ? "disabled" : ""}>${d.seeding ? '<span class="spin"></span>' : ""}${t("d4btn", { n: String(DEFAULTS.length), total: parseAmount(d.liq) ? plain(parseAmount(d.liq) * BigInt(DEFAULTS.length)) : "—" })}</button>` : `<button class="btn primary sm" data-act="dconnect">${t("connectWallet")}</button>`}
+                 ${d.seedErr ? `<p class="err" style="text-align:left">${esc(d.seedErr)}</p>` : ""}`}</li>` : ""}
         </ol>
         ${done3 ? "" : `<div class="section" style="max-width:680px"><div class="fld"><label for="manual">${t("haveAddr")}</label>
           <div style="display:flex;gap:8px"><input class="field" id="manual" data-in="manual" placeholder="0x…" value="${esc(d.manual)}"><button class="btn" data-act="duse">${t("useAddr")}</button></div></div></div>`}
@@ -1094,7 +1029,7 @@
     function frame() {
       cur.mx += (target.mx - cur.mx) * 0.06;
       cur.my += (target.my - cur.my) * 0.06;
-      const hero = document.querySelector(".lp");
+      const hero = document.querySelector(".hero");
       const h = hero ? hero.offsetHeight : innerHeight;
       const sp = Math.min(1, Math.max(0, scrollY / (h * 0.9)));
       cur.sp += (sp - cur.sp) * 0.18;
@@ -1263,7 +1198,6 @@
     }
     if (open.length) document.querySelectorAll("details.faq").forEach((d) => { if (open.includes(d.querySelector("summary").textContent)) d.open = true; });
     Motion.afterRender(r.name);
-    Globe.mount();
   }
   let lastRoute = "";
   async function onRoute() {
@@ -1340,6 +1274,27 @@
       } catch (e) { console.error(e); d.err = errText(e); }
       d.busy = false; render();
     },
+    idea(el) {
+      const d = DEFAULTS.find((x) => x.i === Number(el.dataset.i));
+      if (!d) return;
+      const dt = new Date(d.t * 1000); dt.setMinutes(dt.getMinutes() - dt.getTimezoneOffset());
+      S.form = { ...S.form, q: d.q, d: d.rules || "", cat: d.category || S.form.cat, t: dt.toISOString().slice(0, 16), err: "" };
+      if (route().name !== "create") go("#/create"); else { render(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+    },
+    async dseed() {
+      const d = S.dep, each = parseAmount(d.liq);
+      if (!each || !DEFAULTS.length) return;
+      d.seedErr = ""; d.seeding = true; render();
+      try {
+        const c = new ethers.Contract(d.address, ABI, await Wallet.signer());
+        const tx = await c.createMarkets(DEFAULTS.map((x) => x.q), DEFAULTS.map((x) => x.rules || ""), DEFAULTS.map((x) => x.category || ""), DEFAULTS.map((x) => x.t), { value: each * BigInt(DEFAULTS.length) });
+        toast(t("sent"), txUrl(tx.hash));
+        await tx.wait();
+        d.seeded = DEFAULTS.length;
+        toast(t("okCreate"));
+      } catch (e) { console.error(e); d.seedErr = errText(e); }
+      d.seeding = false; render();
+    },
     duse() {
       const d = S.dep, a = d.manual.trim();
       if (!isAddr(a)) { d.err = t("badAddr"); return render(); }
@@ -1363,7 +1318,10 @@
     if (el.dataset.in === "amount") { S.ui.amount = el.value; S.ui.err = ""; sum(); }
     else if (el.dataset.in === "take") { S.ui.take = el.value; sum(); }
     else if (el.dataset.in === "q") { S.ui.q = el.value; $("#grid").innerHTML = gridHtml(); }
+    else if (el.dataset.in === "hq") S.form.q = el.value;
+    else if (el.dataset.in === "rw") { S.ui.rw = Number(el.value); $("#rwVol").textContent = el.value; $("#rwEarn").textContent = rwEarn(); }
     else if (el.dataset.in === "manual") S.dep.manual = el.value;
+    else if (el.dataset.in === "dliq") { S.dep.liq = el.value; render(); }
     else if (el.dataset.form) S.form[el.dataset.form] = el.value;
   });
   document.addEventListener("change", (ev) => {
@@ -1371,6 +1329,7 @@
     if (el.dataset.in === "sort" || el.dataset.in === "state") { S.ui[el.dataset.in] = el.value; $("#grid").innerHTML = gridHtml(); }
   });
   document.addEventListener("submit", async (ev) => {
+    if (ev.target.id === "askForm") { ev.preventDefault(); S.form.q = S.form.q.trim(); S.form.err = ""; return go("#/create"); }
     if (ev.target.id !== "createForm") return;
     ev.preventDefault();
     const f = S.form, q = f.q.trim(), liq = parseAmount(f.l), close = Math.floor(new Date(f.t).getTime() / 1000);

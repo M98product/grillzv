@@ -10,7 +10,10 @@
     "test": "node --test test/markets.test.js",
     "deploy:local": "node scripts/deploy.js local",
     "deploy:testnet": "node scripts/deploy.js testnet",
-    "deploy:mainnet": "node scripts/deploy.js mainnet"
+    "deploy:mainnet": "node scripts/deploy.js mainnet",
+    "seed:local": "node scripts/seed.js local",
+    "seed:testnet": "node scripts/seed.js testnet",
+    "seed:mainnet": "node scripts/seed.js mainnet"
   },
   "devDependencies": {
     "ethers": "^6.17.0",
