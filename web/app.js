@@ -1179,7 +1179,7 @@
     const newest = Math.max(TK.seen, ...feed.map((f) => f.time));
     if (!TK.seen) { TK.seen = newest; tkSave(); return; }
     if (fresh.length) {
-      TK.unread += fresh.length;
+      if (!TK.mini) TK.unread += fresh.length;
       if (TK.notify) for (const f of fresh.filter((x) => { const w = TK.list.find((y) => same(y.addr, x.trader)); return !(w && w.mute); }).slice(-3)) {
         const m = marketById(f.marketId), txt = `${tkLabel(f.trader)} ${f.isBuy ? "bought" : "sold"} ${f.isYes ? "Yes" : "No"} · ${fmtEth(f.eth, 4)} ETH${m ? " · " + m.question : ""}`;
         toast(txt, "", !f.isBuy);
@@ -1930,6 +1930,8 @@
         <span class="sb-i" title="${t("tradersN")}">${I.user}<span class="num live-n" data-n="traders">${LIVE && S.loaded ? compact(S.info.accountCount) : "—"}</span></span>
         <span class="sb-i" title="Gas">${I.gas}<span class="num">${gas == null ? "—" : gas < 0.01 ? gas.toFixed(4) : gas.toFixed(2)}</span><span class="dim">${t("sbGas")}</span></span>
         <span class="sb-sep"></span>
+        <button class="sb-b sb-tk${TK.mini ? " on" : ""}" data-act="tkmini" title="Wallet tracker">${TRACK_IC}<span>Tracker</span>${TK.unread ? `<i class="nav-n num">${TK.unread > 99 ? "99+" : TK.unread}</i>` : ""}</button>
+        <span class="sb-sep"></span>
         ${st}
         ${n.block ? `<span class="sb-i dim num" title="${esc(CHAIN.name)}">#${n.block.toLocaleString("en-US")}</span>` : ""}
       </div>
@@ -1945,7 +1947,18 @@
       </div>`;
   }
   const compact = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n));
+  function paintMini() {
+    let box = $("#tkmini");
+    if (!TK.mini) { if (box) box.remove(); return; }
+    if (!box) { box = document.createElement("div"); box.id = "tkmini"; document.body.appendChild(box); }
+    const list = (S.feed || []).filter((f) => tkHas(f.trader)).slice(0, 14);
+    box.innerHTML = `<header><b>${TRACK_IC} Tracker</b><span class="sb-st"><i></i>LIVE</span><span class="sp"></span><button class="sp-ib${TK.notify ? " on" : ""}" data-act="tknotify" title="Alerts ${TK.notify ? "on" : "off"}">${BELL_IC}</button><a class="btn sm" href="#/tracker" data-act="tkminiopen">Open</a><button class="sp-ib" data-act="tkmini" title="Close">${WI.x}</button></header>
+      <div class="tkm-b">${!TK.list.length ? `<p>No wallet tracked yet. Press the target icon next to a trader, or open the Tracker to paste an address.</p>`
+        : list.length ? list.map((f) => { const m = marketById(f.marketId); return m ? `<a class="tkm-r ${f.isBuy ? "buy" : "sell"}" href="#/market/${m.id}">${avatar(f.trader, 22)}<span><b>${esc(tkLabel(f.trader))}</b> <em class="${f.isBuy ? "up" : "down"}">${f.isBuy ? "bought" : "sold"}</em> <i class="tag ${f.isYes ? "yes" : "no"}">${f.isYes ? "Yes" : "No"}</i><small>${esc(m.question)}</small></span><span class="r"><b class="num ${f.isBuy ? "up" : "down"}">${fmtEth(f.eth, 4)}</b><small>${esc(ago(f.time))}</small></span></a>` : ""; }).join("")
+        : `<p>Tracking ${TK.list.length} wallet${TK.list.length === 1 ? "" : "s"}. Their next trades show up here.</p>`}</div>`;
+  }
   function paintStatus() {
+    paintMini();
     const el = $("#sbar"); if (!el) return;
     const prev = {}; el.querySelectorAll(".live-n").forEach((n) => (prev[n.dataset.n] = n.textContent));
     el.innerHTML = statusHtml();
@@ -3094,6 +3107,8 @@
     tktoggle(el) { tkToggle(el.dataset.v); render(); if (route().name === "tracker") loadTracker(true).then(render); },
     async tkpick(el) { location.hash = "#/tracker/" + el.dataset.v; },
     tkclose() { location.hash = "#/tracker"; },
+    tkmini() { TK.mini = !TK.mini; if (TK.mini) { TK.unread = 0; tkSave(); } paintStatus(); renderBar(route()); },
+    tkminiopen() { TK.mini = false; paintStatus(); },
     tktab(el) { TK.tab = el.dataset.v; render(); },
     tknotify() { TK.notify = !TK.notify; tkSave(); render(); if (TK.notify) actions.tkperm(); },
     async tkperm() { try { if (window.Notification && Notification.permission === "default") await Notification.requestPermission(); } catch {} render(); },
