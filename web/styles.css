@@ -545,3 +545,7 @@ body { overflow-x: clip; }
   .story { height: auto; } .story-pin { position: static; height: auto; padding: 60px var(--pad); }
   .demo-card { opacity: 1; transform: none; } .band-row, .tw, .cta-inner, .coin-body { transform: none !important; }
 }
+
+/* ───────────── v5: point-cloud globe replaces the orbit rings ───────────── */
+.globe { position: absolute; inset: 0; width: 100%; height: 100%; display: block; animation: scene-in 1.6s var(--ease-out) both; }
+.lp-pattern { perspective: none; }

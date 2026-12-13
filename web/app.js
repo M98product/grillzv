@@ -444,16 +444,112 @@
     const d = CAT_ICON[c];
     return d ? `<svg width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="${d[0]}"/>${d[1]}</svg>` : "";
   };
-  // 3D orbit scene: tilted rings, each carrying a planet that stays facing the camera.
-  const SCENE = (() => {
-    const cols = ["#6f5bd8", "#0a8f5d", "#1f6fe0", "#e8742a", "#d64a8b", "#12958f"];
-    let rings = "";
-    for (let i = 1; i <= 9; i++) {
-      const dur = 46 + i * 13, delay = -((i * 37) % dur);
-      const planet = i % 2 === 1 || i === 4 ? `<i class="planet" style="--c:${cols[i % cols.length]};--pz:${8 + (i % 3) * 3}px"></i>` : "";
-      rings += `<div class="ring${i % 4 === 0 ? " strong" : ""}" style="--s:${i * 11.5 + 6}vmax;--dur:${dur}s;--delay:${delay}s;--dir:${i % 2 ? "normal" : "reverse"}">${planet}</div>`;
+  // Hero background: a rotating 3D globe of points, with Yes / No arcs flying across it (canvas).
+  const SCENE = `<canvas class="globe" aria-hidden="true"></canvas>`;
+  const Globe = (() => {
+    let canvas = null, ctx = null, raf = 0, w = 0, h = 0, dpr = 1, angle = 0, last = 0, spawnAt = 0, colors = null, colorsAt = 0;
+    const N = 2400, pts = [], arcs = [];
+    const GOLD = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < N; i++) {           // evenly spread points (Fibonacci sphere)
+      const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = GOLD * i;
+      pts.push([Math.cos(th) * r, y, Math.sin(th) * r]);
     }
-    return `<div class="scene"><div class="plane"><div class="core"></div>${rings}</div></div>`;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const num = (k) => parseFloat(document.documentElement.style.getPropertyValue(k)) || 0;
+    function readColors() {
+      const cs = getComputedStyle(document.documentElement);
+      colors = { ink: cs.getPropertyValue("--ink").trim() || "#16131b", up: cs.getPropertyValue("--up").trim() || "#08794f", down: cs.getPropertyValue("--down").trim() || "#c2351c" };
+    }
+    function resize() {
+      const r = canvas.getBoundingClientRect();
+      dpr = Math.min(2, devicePixelRatio || 1);
+      w = r.width; h = r.height;
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    }
+    function spawn() {
+      const a = pts[(Math.random() * N) | 0], b = pts[(Math.random() * N) | 0];
+      const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      if (dot > 0.6 || dot < -0.6) return;                 // keep arcs a pleasant length
+      arcs.push({ a, b, om: Math.acos(dot), t: 0, yes: Math.random() < 0.55, life: 2.6 + Math.random() * 1.4 });
+      if (arcs.length > 10) arcs.shift();
+    }
+    function slerp(a, b, om, t) {
+      const so = Math.sin(om), k1 = Math.sin((1 - t) * om) / so, k2 = Math.sin(t * om) / so;
+      return [a[0] * k1 + b[0] * k2, a[1] * k1 + b[1] * k2, a[2] * k1 + b[2] * k2];
+    }
+    function draw(now) {
+      raf = requestAnimationFrame(draw);
+      if (!canvas.isConnected) return stop();
+      const sp = num("--sp");
+      if (scrollY > h * 1.2) return;                       // off screen: skip work
+      const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
+      if (now - colorsAt > 800) { readColors(); colorsAt = now; }
+      angle += dt * 0.12;
+      const mx = num("--mx"), my = num("--my");
+      const yaw = angle + mx * 0.5, pitch = -0.35 + my * 0.25 + sp * 0.5;
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), spn = Math.sin(pitch);
+      const R = Math.min(w * 0.3, h * 0.4) * (1 + sp * 0.5), cx = w / 2, cyc = h * 0.47 - sp * h * 0.08, cam = 3.2;
+      const proj = (p) => {
+        const x1 = p[0] * cy + p[2] * sy, z1 = -p[0] * sy + p[2] * cy;
+        const y2 = p[1] * cp - z1 * spn, z2 = p[1] * spn + z1 * cp;
+        const f = cam / (cam - z2);
+        return [cx + x1 * R * f, cyc - y2 * R * f, z2, f];
+      };
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      // soft volume + rim so it reads as a solid sphere
+      const sil = (R * cam) / Math.sqrt(cam * cam - 1);
+      const g = ctx.createRadialGradient(cx - sil * 0.35, cyc - sil * 0.4, sil * 0.1, cx, cyc, sil * 1.05);
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, colors.ink);
+      ctx.globalAlpha = 0.06; ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cyc, sil, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.12; ctx.strokeStyle = colors.ink; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx, cyc, sil, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = colors.ink;
+      for (let i = 0; i < N; i++) {
+        const [x, y, z, f] = proj(pts[i]);
+        const front = (z + 1) / 2;                          // 0 back … 1 front
+        ctx.globalAlpha = 0.07 + front * front * 0.55;
+        const s = (0.8 + front * 1.4) * f;
+        ctx.fillRect(x - s / 2, y - s / 2, s, s);
+      }
+      // trades flying across the globe
+      if (!reduced && now > spawnAt) { spawn(); spawnAt = now + 380 + Math.random() * 520; }
+      for (const arc of arcs) {
+        arc.t += dt / arc.life;
+        const head = Math.min(1, arc.t * 1.6), tail = Math.max(0, arc.t * 1.6 - 0.55);
+        if (tail >= 1) continue;
+        const col = arc.yes ? colors.up : colors.down;
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineCap = "round";
+        ctx.beginPath();
+        let first = true, hp = null;
+        for (let k = 0; k <= 24; k++) {
+          const u = tail + (head - tail) * (k / 24);
+          const p = slerp(arc.a, arc.b, arc.om, u), lift = 1 + Math.sin(u * Math.PI) * 0.22;
+          const q = proj([p[0] * lift, p[1] * lift, p[2] * lift]);
+          if (first) { ctx.moveTo(q[0], q[1]); first = false; } else ctx.lineTo(q[0], q[1]);
+          hp = q;
+        }
+        ctx.globalAlpha = 0.9 * (1 - tail);
+        ctx.stroke();
+        if (head < 1 && hp) { ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(hp[0], hp[1], 2.6, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = colors.ink; }
+      }
+      for (let i = arcs.length - 1; i >= 0; i--) if (arcs[i].t * 1.6 - 0.55 >= 1) arcs.splice(i, 1);
+      ctx.globalAlpha = 1;
+      if (reduced) stop();
+    }
+    function stop() { cancelAnimationFrame(raf); raf = 0; }
+    addEventListener("resize", () => { if (canvas && canvas.isConnected) resize(); });
+    return {
+      mount() {
+        const c = document.querySelector("canvas.globe");
+        if (!c) { if (raf) stop(); canvas = null; return; }
+        if (c === canvas && raf) return;
+        canvas = c; ctx = c.getContext("2d");
+        readColors(); resize();
+        if (!raf) { last = 0; raf = requestAnimationFrame(draw); }
+      },
+    };
   })();
   function thumb(m, cls = "mk-img") {
     const u = safeImg(m.imageURI);
@@ -1167,6 +1263,7 @@
     }
     if (open.length) document.querySelectorAll("details.faq").forEach((d) => { if (open.includes(d.querySelector("summary").textContent)) d.open = true; });
     Motion.afterRender(r.name);
+    Globe.mount();
   }
   let lastRoute = "";
   async function onRoute() {
