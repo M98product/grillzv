@@ -25,7 +25,7 @@
   const CONFIG_HUB = (CFG.hub || {})[CHAIN_ID] || "";
   const LOCAL_HUB = LS.get("callit.hub." + CHAIN_ID) || "";
   const HUB = LIVE ? (isAddr(CONFIG_HUB) ? CONFIG_HUB : isAddr(LOCAL_HUB) ? LOCAL_HUB : "") : "";
-  const PAID_USD = Number(CFG.paidUsd || 299);
+  const CA = isAddr((CFG.ca || "").trim()) ? CFG.ca.trim() : "";
   const SOCIAL = CFG.social || {};
   // referral: ?ref=name is remembered in this browser until it is used
   { const r = (QS.get("ref") || "").toLowerCase().replace(/[^a-z0-9_]/g, ""); if (r.length >= 3) LS.set("callit.ref", r); }
@@ -197,34 +197,35 @@
   Object.assign(T, {
     navRewards: "Rewards",
     heroL1: "Ask anything.", heroL2a: "Stake it", heroL2b: "to the top.", heroL3: "Earn on every trade.",
-    boardNow: "On the board now", boardNowSub: "Live from the contract, paid and biggest stakes first.", openBoard: "Open the board →",
+    boardNow: "On the board now", boardNowSub: "Live from the contract, biggest stakes first.", openBoard: "Open the board →",
     paid: "PAID", paidTitle: "Callit Paid", paidPitch: "Pin this question at the very top of the board and the home page for {h} hours.",
     paidCost: "Costs {eth} ETH", paidUsdNow: "≈ ${usd} today", paidDiscount: "{pct}% level discount applied", paidBtn: "Pay ${usd} · pin it first", paidExtend: "Extend by {h}h", paidLive: "Pinned first until {t}",
     paidOpt: "Callit Paid — pin it first for {h}h", paidOptSub: "${usd} plan · {eth} ETH, paid in a second transaction right after the market opens.",
     paidSoon: "Callit Paid opens soon.", okPaid: "Pinned to the top", paidNote: "The site shows Paid markets first. The fee goes to Callit, a share to whoever referred you.",
-    rwTitle: "Rewards", rwSub: "Pick a username, share your link, and level up. Every market you open, trade or refer earns XP, and higher levels pay less and earn more.",
+    rwTitle: "Rewards", rwSub: "Pick a username, share your link and level up. Every market you open, every trade and every person you bring in earns XP.",
     rwUser: "Your username", rwUserPh: "3–16 letters, numbers or _", rwSave: "Save username", rwSaved: "Username saved", rwNameTaken: "That username is taken.", rwNameBad: "3–16 characters: a–z, 0–9 and _ only.",
     rwLevel: "Level {n}", rwXp: "{xp} XP", rwNext: "{left} XP to level {n}", rwMax: "Max level",
     rwPerkDisc: "Callit Paid discount", rwPerkRef: "Referral cut",
     rwRef: "Your referral link", rwRefNeed: "Save a username to get your link.", rwCopyLink: "Copy link", rwRefStats: "Referrals", rwRefEarned: "Earned from referrals", rwRefAvail: "Ready to withdraw",
     rwRefHow: "When someone you invited buys Callit Paid, you get your level's cut of what they pay, straight from the contract.",
-    rwInvited: "Invited by @{n}", rwCreator: "Creator fees", rwLevels: "Levels", rwEarnXp: "How to earn XP",
+    rwInvited: "Invited by @{n}", rwFrom: "From", rwRefHow2: "Everyone who joins with your link and saves a username counts as your referral and gives you 150 XP.", rwCreator: "Creator fees", rwLevels: "Levels", rwEarnXp: "How to earn XP",
     xp1: "Open a market", xp1v: "+100 XP", xp2: "Make a trade", xp2v: "+10 XP", xp3: "Every 0.01 ETH you trade", xp3v: "+1 XP", xp4: "Every 0.01 ETH traded on your markets", xp4v: "+2 XP", xp5: "Buy Callit Paid", xp5v: "+300 XP", xp6: "Someone joins with your link", xp6v: "+150 XP",
     lvNames: "Rookie,Caller,Sharp,Analyst,Oracle,Prophet,Legend,Outlaw",
     rwOff: "Usernames, referrals and XP open as soon as the rewards contract is live.", rwConnect: "Connect your wallet to pick a username and get your link.",
-    hubTitle: "Rewards & Callit Paid contract", hubSub: "Adds usernames, referral links, XP levels and the paid ${usd} placement. It reads your markets contract and does not touch its funds.",
+    hubTitle: "Rewards contract", hubSub: "Adds usernames, referral links and XP levels. It only reads your markets contract and holds no funds.",
     hubPrice: "Callit Paid price (ETH)", hubPriceHint: "{usd} USD at today's ETH price", hubGo: "Deploy · network fee only", hubDone: "Rewards contract deployed", hubDoneP: "Send this address so it goes in web/config.js (hub → {id}). Until then only this browser uses it.",
     hubLive: "Rewards contract is live.", paidRev: "Callit Paid revenue", reprice: "Set price to ${usd}",
     sbTraders: "traders", sbGas: "gwei", sbLive: "LIVE", sbDown: "OFFLINE", sbPre: "PRE-LAUNCH", sbTour: "Tutorial", sbTheme: "Theme", sbBlock: "Block {n}",
+    caSoonShort: "soon", caCopied: "CA copied", caTitleSoon: "Contract address will be posted here at launch",
     tourStep: "Step {i} of {n}", tourClose: "Close", tourBack: "Back", tourNext: "Next", tourDone: "Done",
     tour1t: "Ask anything", tour1b: "Type a Yes / No question here and hit Open market. It takes you to the form with your question filled in.",
-    tour2t: "The board at a glance", tour2b: "Live markets from the contract. Paid placements come first, then the biggest stakes.",
+    tour2t: "The board at a glance", tour2b: "Live markets from the contract, the biggest stakes first.",
     tour3t: "Three columns by age", tour3b: "New questions on the left, the ones warming up in the middle, established markets on the right. Every row shows age, stake, volume and traders.",
     tour4t: "Filter like a terminal", tour4b: "Set a minimum number of traders, volume or stake, pick a category, or sort by what matters to you.",
     tour5t: "Your stake is your rank", tour5b: "Put any amount from the minimum up. The more ETH behind your question, the higher it sits. You get it back from the pool at settlement.",
     tour6t: "Callit Paid", tour6b: "For ${usd}, pin your question above everything else for 24 hours. Tick it here and it is paid right after the market opens.",
-    tour7t: "Your username and XP", tour7b: "Pick a username, then every market, trade and referral earns XP. Higher levels pay less for Callit Paid and earn more from referrals.",
-    tour8t: "Your referral link", tour8b: "Share it. When the people you bring buy Callit Paid, your cut lands in the contract for you to withdraw.",
+    tour7t: "Your username and XP", tour7b: "Pick a username, then every market, trade and referral earns XP and moves you up the levels.",
+    tour8t: "Your referral link", tour8b: "Share it. Everyone who joins with it and saves a username counts as your referral.",
     tour9t: "Status bar", tour9b: "Live traders, gas and network status. Replay this tutorial from here any time.",
   });
   const lang = "en";
@@ -437,14 +438,13 @@
   const hubRead = HUB ? new ethers.Contract(HUB, HUB_ABI, netProvider) : null;
   const Hub = {
     async load(account) {
-      const [price, duration, [ids, untils], owner, revenue, table] = await Promise.all([hubRead.paidPrice(), hubRead.paidDuration(), hubRead.activePaid(200), hubRead.owner(), hubRead.revenue(), hubRead.levelTable()]);
-      const paid = new Map(); ids.forEach((id, i) => paid.set(Number(id), Number(untils[i])));
+      const [table, count] = await Promise.all([hubRead.levelTable(), hubRead.profileCount()]);
       let profile = null;
       if (account) {
         const p = await hubRead.profileOf(account);
-        profile = { name: p.name, referrer: p.referrer, referrals: Number(p.referrals), paidBought: Number(p.paidBought), refEarned: p.refEarned, refBalance: p.refBalance, xp: Number(p.xp), level: Number(p.level), price: p.price };
+        profile = { name: p.name, referrer: p.referrer, referrals: Number(p.referrals), xp: Number(p.xp), level: Number(p.level) };
       }
-      return { price, duration: Number(duration), paid, owner, revenue, profile, table: { xp: table[0].map(Number), disc: table[1].map(Number), ref: table[2].map(Number) } };
+      return { profile, count: Number(count), table: { xp: table.map(Number) } };
     },
     async names(addrs) {
       const list = [...new Set(addrs.filter(Boolean).map((a) => a.toLowerCase()))].filter((a) => !S.names.has(a));
@@ -473,13 +473,13 @@
     info: { owner: "", minLiquidity: 10n ** 15n, creatorFeeBps: 100, protocolFeeBps: 100, protocolFees: 0n, totalVolume: 0n, totalTrades: 0, accountCount: 0 },
     feed: [], heat: new Map(), // marketId -> ETH traded in the last 24h
     trades: {}, takes: {}, leaders: null, homeTakes: [],
-    hub: { on: !!HUB, price: 0n, duration: 86400, paid: new Map(), owner: "", revenue: 0n, profile: null, table: null },
+    hub: { on: !!HUB, paid: new Map(), profile: null, table: null, count: 0 },
     names: new Map(), usd: 0, net: { ok: null, gas: null, block: 0 },
-    rw: { name: "", err: "" }, paidOpt: false,
+    rw: { name: "", err: "" },
     ui: { f: { traders: "", vol: "", stake: "" }, rw: 50, cat: "all", q: "", sort: "featured", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
     busy: null,
     form: { q: "", d: "", cat: (CFG.categories || ["Crypto"])[0], img: "", t: "", l: "", err: "" },
-    hubDep: { price: "", busy: false, err: "", address: LOCAL_HUB && !isAddr(CONFIG_HUB) ? LOCAL_HUB : "" },
+    hubDep: { busy: false, err: "", address: LOCAL_HUB && !isAddr(CONFIG_HUB) ? LOCAL_HUB : "" },
     dep: { liq: CHAIN.testnet ? "0.005" : "0", seeding: false, seeded: 0, account: null, bal: null, address: LOCAL_ADDR && !isAddr(CONFIG_ADDR) ? LOCAL_ADDR : "", busy: false, err: "", manual: "" },
   };
   const DEFAULTS = (CFG.defaultMarkets || []).map((d, i) => ({ ...d, i, t: Math.floor(Date.parse(d.closes) / 1000) })).filter((d) => d.q && d.t > nowS() + 3600);
@@ -561,7 +561,7 @@
     if (e.code === "INSUFFICIENT_FUNDS") return t("E_funds");
     if (e.data && typeof e.data === "string" && e.data.length >= 10) {
       try { const p = new ethers.Interface(ABI).parseError(e.data); if (p && T["E_" + p.name]) return t("E_" + p.name); } catch {}
-      try { const p = new ethers.Interface(HUB_ABI).parseError(e.data); if (p && p.name === "NameTaken") return t("rwNameTaken"); if (p && p.name === "BadName") return t("rwNameBad"); if (p && p.name === "Underpaid") return t("insufficient"); } catch {}
+      try { const p = new ethers.Interface(HUB_ABI).parseError(e.data); if (p && p.name === "NameTaken") return t("rwNameTaken"); if (p && p.name === "BadName") return t("rwNameBad"); } catch {}
     }
     return e.shortMessage || e.message || String(e);
   }
@@ -671,6 +671,7 @@
       <nav class="nav tabs">${links}</nav>
       <div class="tools">
         ${LIVE ? "" : chip}
+        ${caChip("ca")}
         ${S.hub.profile && S.hub.profile.name ? `<a class="me-chip" href="#/rewards"><b>${esc("@" + S.hub.profile.name)}</b><span class="num">Lv ${S.hub.profile.level}</span></a>` : ""}
         ${right}
       </div>`;
@@ -681,6 +682,9 @@
   const notLive = () => `<div class="empty"><b>${t("notLiveTitle")}</b>${t("notLiveSub", { net: esc(CHAIN.name) })}<br><a class="btn primary" href="#/launch">${t("launch")}</a></div>`;
   const gate = (title) => `<div class="wrap"><div class="page-head"><h1 class="title">${title}</h1></div>${notLive()}</div>${footer()}`;
   const footer = () => "";
+  const caChip = (cls) => CA
+    ? `<button class="${cls}" data-act="copyca" title="${t("caCopy")}"><b>CA</b><span class="num">${cls === "ca" ? short(CA) : esc(CA)}</span>${I.copy}</button>`
+    : `<span class="${cls} off" title="${t("caTitleSoon")}"><b>CA</b><span>${t("caSoonShort")}</span></span>`;
   function statusHtml() {
     const n = S.net, live = n.ok;
     const st = !LIVE ? `<span class="sb-st pre"><i></i>${t("sbPre")}</span>` : live === false ? `<span class="sb-st down"><i></i>${t("sbDown")}</span>` : `<span class="sb-st"><i></i>${t("sbLive")}</span>`;
@@ -699,6 +703,7 @@
         <span class="sb-sep"></span>
         ${SOCIAL.discord ? `<a class="sb-b" href="${esc(SOCIAL.discord)}" target="_blank" rel="noopener" title="Discord">${I.discord}</a>` : ""}
         ${SOCIAL.x ? `<a class="sb-b" href="${esc(SOCIAL.x)}" target="_blank" rel="noopener" title="X">${I.x}</a>` : ""}
+        ${CA ? `<button class="sb-b" data-act="copyca" title="${t("caCopy")}"><b>CA</b><span class="num">${short(CA)}</span>${I.copy}</button>` : `<span class="sb-b dim" title="${t("caTitleSoon")}"><b>CA</b> ${t("caSoonShort")}</span>`}
         <a class="sb-b" href="#/docs">${I.docs}<span>${t("docs")}</span></a>
         <span class="sb-copy">© ${new Date().getFullYear()} callit</span>
       </div>`;
@@ -753,6 +758,7 @@
             <h1 class="hero-h"><span class="ln"><span>${t("heroL1")}</span></span><span class="ln"><span><mark>${t("heroL2a")}</mark> ${t("heroL2b")}</span></span><span class="ln"><span>${t("heroL3")}</span></span></h1>
             <p class="hero-sub">${t("heroSub", { cfee })}</p>
             <form class="ask" id="askForm"><input id="hq" data-in="hq" maxlength="200" autocomplete="off" placeholder="${t("askPh")}" value="${esc(S.form.q)}"><button type="submit">${t("askBtn")}</button></form>
+            ${CA ? `<button class="ca-bar" data-act="copyca" title="${t("caCopy")}"><b>CA</b><span class="num">${esc(CA)}</span><i>${I.copy}${t("caCopyBtn")}</i></button>` : `<div class="ca-bar off"><b>CA</b><span>${t("caTitleSoon")}</span></div>`}
           </div>
           <div class="hero-board card">
             <header><div><b>${t("boardNow")}</b><span>${t("boardNowSub")}</span></div><a class="lp-ghost" href="#/markets">${t("openBoard")}</a></header>
@@ -1078,25 +1084,9 @@
     } else if (m.outcome === 0 && nowS() >= m.closeTime + GRACE) {
       admin = `<div class="card admin"><b>${t("expiredTitle")}</b><div style="margin-top:10px"><button class="btn sm block" data-act="expire" data-id="${m.id}" ${S.busy ? "disabled" : ""}>${t("expiredBtn")}</button></div></div>`;
     }
-    return `<aside><div class="card trade">${body}</div>${st === "open" ? paidCard(m) : ""}${posHtml}${admin}</aside>`;
+    return `<aside><div class="card trade">${body}</div>${posHtml}${admin}</aside>`;
   }
 
-  function paidCard(m) {
-    const h = String(Math.round(S.hub.duration / 3600));
-    if (!S.hub.on) return `<div class="card paid-card off"><div class="pc-top"><span class="paid-tag">${I.bolt}${t("paid")}</span><b>${t("paidTitle")} · $${PAID_USD}</b></div><p>${t("paidSoon")}</p></div>`;
-    const until = paidUntilOf(m);
-    const price = S.hub.profile ? S.hub.profile.price : S.hub.price;
-    const disc = S.hub.profile && S.hub.table ? S.hub.table.disc[S.hub.profile.level - 1] / 100 : 0;
-    const usd = usdOf(price);
-    return `<div class="card paid-card${until ? " on" : ""}">
-      <div class="pc-top"><span class="paid-tag">${I.bolt}${t("paid")}</span><b>${t("paidTitle")} · $${PAID_USD}</b></div>
-      ${until ? `<p class="pc-live">${t("paidLive", { t: esc(fmtDate(until)) })}</p>` : `<p>${t("paidPitch", { h })}</p>`}
-      <div class="pc-cost"><span class="num">${t("paidCost", { eth: fmtEth(price, 4) })}</span>${usd ? `<span class="dim">${t("paidUsdNow", { usd })}</span>` : ""}${disc ? `<span class="tag yes">${t("paidDiscount", { pct: String(disc) })}</span>` : ""}</div>
-      ${!S.account ? `<button class="btn block" data-act="connect">${t("connectWallet")}</button>`
-        : `<button class="btn paid-btn block" data-act="buypaid" data-id="${m.id}" ${S.busy || S.eth < price ? "disabled" : ""}>${S.busy === "paid" ? '<span class="spin"></span>' : I.bolt}${until ? t("paidExtend", { h }) : t("paidBtn", { usd: String(PAID_USD) })}</button>`}
-      <p class="note">${t("paidNote")}</p>
-    </div>`;
-  }
   function pageMarket(id) {
     if (!LIVE) return gate(t("markets"));
     if (!S.loaded) return `<div class="wrap"><div class="skel" style="height:420px;margin-top:24px"></div></div>`;
@@ -1168,7 +1158,6 @@
             <div class="fld"><label for="f-i">${t("iLabel")}<span>${t("iHint")}</span></label><input class="field" id="f-i" data-form="img" maxlength="300" placeholder="https://…" value="${esc(f.img)}"></div>
           </div>
           <p class="hint" style="margin-top:-8px">${t("rankHint")} <span id="rankNow">${rankNowText()}</span></p>
-          ${S.hub.on ? `<label class="paid-opt${S.paidOpt ? " on" : ""}"><input type="checkbox" data-in="paidopt" ${S.paidOpt ? "checked" : ""}><span class="po-box">${I.bolt}</span><span><b>${t("paidOpt", { h: String(Math.round(S.hub.duration / 3600)) })}</b><small>${t("paidOptSub", { usd: String(PAID_USD), eth: fmtEth(S.hub.profile ? S.hub.profile.price : S.hub.price, 4) })}</small></span><span class="paid-tag">$${PAID_USD}</span></label>` : `<div class="paid-opt off"><span class="po-box">${I.bolt}</span><span><b>${t("paidTitle")} · $${PAID_USD}</b><small>${t("paidSoon")}</small></span></div>`}
           ${f.err ? `<p class="err" style="text-align:left;margin:0">${esc(f.err)}</p>` : ""}
           <div>${S.account
             ? `<button class="btn primary" type="submit" ${S.busy ? "disabled" : ""}>${S.busy === "create" ? '<span class="spin"></span>' : ""}${t("submitCreate")}</button>`
@@ -1201,11 +1190,10 @@
     if (isOwner()) {
       const waiting = S.markets.filter((m) => statusOf(m) === "closed");
       admin = `<div class="section"><h2 class="h">${t("adminPanel")}</h2>
-        <div class="kpis"><dl class="card kpi" style="margin:0"><dt>${t("protoFees")}</dt><dd class="num">${fmtEth(S.info.protocolFees, 5)} ETH</dd><button class="btn sm" data-act="wproto" ${S.info.protocolFees === 0n || S.busy ? "disabled" : ""}>${t("withdraw")}</button></dl>
-          ${S.hub.on && same(S.hub.owner, S.account) ? `<dl class="card kpi" style="margin:0"><dt>${t("paidRev")}</dt><dd class="num">${fmtEth(S.hub.revenue, 5)} ETH</dd><div class="l-row" style="margin-top:10px"><button class="btn sm" data-act="wpaid" ${S.hub.revenue === 0n || S.busy ? "disabled" : ""}>${t("withdraw")}</button>${S.usd ? `<button class="btn sm" data-act="reprice">${t("reprice", { usd: String(PAID_USD) })}</button>` : ""}</div></dl>` : ""}
-          ${!S.hub.on ? `<dl class="card kpi" style="margin:0"><dt>${t("paidTitle")}</dt><dd style="font-size:15px">${t("paidSoon")}</dd><a class="btn sm" href="#/launch">${t("launch")}</a></dl>` : ""}</div>
+        <div class="kpis"><dl class="card kpi" style="margin:0"><dt>${t("protoFees")}</dt><dd class="num">${fmtEth(S.info.protocolFees, 5)} ETH</dd><button class="btn sm" data-act="wproto" ${S.info.protocolFees === 0n || S.busy ? "disabled" : ""}>${t("withdraw")}</button></dl></div>
         <h2 class="h">${t("toResolve")}</h2>
-        ${waiting.length ? `<table class="tb"><tbody>${waiting.map((m) => `<tr><td><a class="lnk" href="#/market/${m.id}">${esc(m.question)}</a></td><td class="dim">${t("ended")} ${fmtDate(m.closeTime)}</td><td><a class="btn sm" href="#/market/${m.id}">${t("view")}</a></td></tr>`).join("")}</tbody></table>` : `<p class="soft">${t("nothingToResolve")}</p>`}</div>`;
+        ${waiting.length ? `<table class="tb"><tbody>${waiting.map((m) => `<tr><td><a class="lnk" href="#/market/${m.id}">${esc(m.question)}</a></td><td class="dim">${t("ended")} ${fmtDate(m.closeTime)}</td><td><a class="btn sm" href="#/market/${m.id}">${t("view")}</a></td></tr>`).join("")}</tbody></table>` : `<p class="soft">${t("nothingToResolve")}</p>`}
+        ${!S.hub.on ? `<p class="hint" style="margin-top:16px"><a class="lnk" href="#/launch">${t("hubTitle")} →</a></p>` : ""}</div>`;
     }
     return `
       <div class="wrap">${banner()}
@@ -1244,9 +1232,7 @@
   }
 
   function hubDeployCard() {
-    const d = S.hubDep, net = esc(CHAIN.name);
-    if (!d.price && S.usd) d.price = (PAID_USD / S.usd).toFixed(5);
-    const p = parseAmount(d.price), usd = p ? usdOf(p) : "";
+    const d = S.hubDep;
     let body;
     if (d.address || HUB) {
       const a = d.address || HUB;
@@ -1255,17 +1241,16 @@
     } else if (!Wallet.eth) {
       body = `<h2 class="l-h">${t("lNoWallet")}</h2><p>${t("lNoWalletP")}</p><div class="l-row"><a class="btn primary" href="https://metamask.io/download/" target="_blank" rel="noopener">${t("lGetWallet")} ↗</a></div>`;
     } else if (!S.dep.account) {
-      body = `<h2 class="l-h">${t("hubTitle")}</h2><p>${t("hubSub", { usd: String(PAID_USD) })}</p><div class="l-row"><button class="btn primary" data-act="dconnect">${t("lConnect")}</button></div>`;
+      body = `<h2 class="l-h">${t("hubTitle")}</h2><p>${t("hubSub")}</p><div class="l-row"><button class="btn primary" data-act="dconnect">${t("lConnect")}</button></div>`;
     } else {
       body = `<span class="tag yes">${short(S.dep.account)} · <span class="num">${S.dep.bal == null ? "…" : fmtEth(S.dep.bal, 4)} ETH</span></span>
-        <h2 class="l-h">${t("hubTitle")}</h2><p>${t("hubSub", { usd: String(PAID_USD) })}</p>
-        <div class="fld" style="max-width:320px"><label for="hubprice">${t("hubPrice")}<span>${usd ? t("hubPriceHint", { usd }) : ""}</span></label><input class="field num" id="hubprice" data-in="hubprice" inputmode="decimal" placeholder="0.1" value="${esc(d.price)}"></div>
-        <div class="l-row"><button class="btn primary l-go" data-act="deployhub" ${d.busy || !p ? "disabled" : ""}>${d.busy ? `<span class="spin"></span>${t("lGoing")}` : t("hubGo")}</button></div>`;
+        <h2 class="l-h">${t("hubTitle")}</h2><p>${t("hubSub")}</p>
+        <div class="l-row"><button class="btn primary l-go" data-act="deployhub" ${d.busy ? "disabled" : ""}>${d.busy ? `<span class="spin"></span>${t("lGoing")}` : t("hubGo")}</button></div>`;
     }
     return `<div class="card l-card">${body}${d.err ? `<p class="err" style="text-align:left">${esc(d.err)}</p>` : ""}</div>`;
   }
   function pageDeploy() {
-    if (LIVE) return `<div class="wrap"><div class="page-head"><div><h1 class="title">${t("hubTitle")}</h1><p class="sub">${t("hubSub", { usd: String(PAID_USD) })}</p></div></div><div class="launch">${hubDeployCard()}<div class="l-why"><h3>${t("lWhy")}</h3><p>${t("lWhy1")}</p><p>${t("lWhy2")}</p></div></div></div>${footer()}`;
+    if (LIVE) return `<div class="wrap"><div class="page-head"><div><h1 class="title">${t("hubTitle")}</h1><p class="sub">${t("hubSub")}</p></div></div><div class="launch">${hubDeployCard()}<div class="l-why"><h3>${t("lWhy")}</h3><p>${t("lWhy1")}</p><p>${t("lWhy2")}</p></div></div></div>${footer()}`;
     const d = S.dep, net = esc(CHAIN.name), n = String(DEFAULTS.length);
     const each = parseAmount(d.liq) || 0n, seed = each > 0n && DEFAULTS.length > 0, total = plain(each * BigInt(DEFAULTS.length));
     const pfee = String(S.info.protocolFeeBps / 100);
@@ -1311,7 +1296,7 @@
   function pageRewards() {
     const cfee = String(S.info.creatorFeeBps / 100);
     const rec = S.rec || { marketsCreated: 0, creatorVolume: 0n, creatorEarned: 0n };
-    const H = S.hub, P = H.profile, tbl = H.table || { xp: [0, 100, 300, 700, 1500, 3000, 6000, 12000], disc: [0, 200, 400, 600, 900, 1200, 1600, 2000], ref: [1000, 1200, 1400, 1600, 1900, 2200, 2600, 3000] };
+    const H = S.hub, P = H.profile, tblXp = (H.table && H.table.xp) || [0, 100, 300, 700, 1500, 3000, 6000, 12000];
     const names = LV(), refName = LS.get("callit.ref");
     let profile, refCard;
     if (!LIVE || !H.on) {
@@ -1321,29 +1306,27 @@
       profile = `<p class="soft">${t("rwConnect")}</p><button class="btn primary" data-act="connect">${t("connectWallet")}</button>`;
       refCard = `<p class="soft">${t("rwConnect")}</p>`;
     } else {
-      const lv = P ? P.level : 1, xp = P ? P.xp : 0, next = tbl.xp[lv] ?? null, base = tbl.xp[lv - 1];
+      const lv = P ? P.level : 1, xp = P ? P.xp : 0, next = tblXp[lv] ?? null, base = tblXp[lv - 1];
       const prog = next == null ? 100 : Math.min(100, ((xp - base) / (next - base)) * 100);
       profile = `
         <div class="lv-head"><div class="lv-badge"><span class="num">${lv}</span></div><div><b>${esc(names[lv - 1] || "")}</b><span class="num">${t("rwXp", { xp: xp.toLocaleString("en-US") })}</span></div></div>
         <div class="lv-bar"><i style="width:${prog.toFixed(1)}%"></i></div>
         <p class="hint">${next == null ? t("rwMax") : t("rwNext", { left: (next - xp).toLocaleString("en-US"), n: String(lv + 1) })}</p>
-        <div class="lv-perks"><div><span>${t("rwPerkDisc")}</span><b class="num">${tbl.disc[lv - 1] / 100}%</b></div><div><span>${t("rwPerkRef")}</span><b class="num">${tbl.ref[lv - 1] / 100}%</b></div></div>
-        <form class="rw-name" id="nameForm"><label for="rwname">${t("rwUser")}</label><div><span class="at">@</span><input id="rwname" data-in="rwname" maxlength="16" autocomplete="off" placeholder="${t("rwUserPh")}" value="${esc(S.rw.name)}"><button class="btn primary sm" type="submit" ${S.busy ? "disabled" : ""}>${S.busy === "name" ? '<span class="spin"></span>' : ""}${t("rwSave")}</button></div>${S.rw.err ? `<p class="err" style="text-align:left">${esc(S.rw.err)}</p>` : ""}</form>
+        <form class="rw-name" id="nameForm" style="margin-top:18px"><label for="rwname">${t("rwUser")}</label><div><span class="at">@</span><input id="rwname" data-in="rwname" maxlength="16" autocomplete="off" placeholder="${t("rwUserPh")}" value="${esc(S.rw.name)}"><button class="btn primary sm" type="submit" ${S.busy ? "disabled" : ""}>${S.busy === "name" ? '<span class="spin"></span>' : ""}${t("rwSave")}</button></div>${S.rw.err ? `<p class="err" style="text-align:left">${esc(S.rw.err)}</p>` : ""}</form>
         ${refName && P && P.referrer === ethers.ZeroAddress ? `<p class="hint">${t("rwInvited", { n: esc(refName) })}</p>` : ""}`;
       const link = P && P.name ? location.origin + location.pathname + "?ref=" + P.name : "";
       refCard = `
         ${link ? `<div class="ref-link"><span class="num">${esc(link)}</span><button class="btn primary sm" data-act="copylink" data-v="${esc(link)}">${I.copy} ${t("rwCopyLink")}</button></div>` : `<p class="soft">${t("rwRefNeed")}</p>`}
-        <dl class="ryours" style="margin-top:18px"><div><dt>${t("rwRefStats")}</dt><dd class="num">${P ? P.referrals : 0}</dd></div><div><dt>${t("rwRefEarned")}</dt><dd class="num">${fmtEth(P ? P.refEarned : 0n, 5)} ETH</dd></div><div><dt>${t("rwRefAvail")}</dt><dd class="num">${fmtEth(P ? P.refBalance : 0n, 5)} ETH</dd></div></dl>
-        <div class="l-row"><button class="btn" data-act="wref" ${!P || P.refBalance === 0n || S.busy ? "disabled" : ""}>${t("withdraw")}</button></div>
-        <p class="hint">${t("rwRefHow")}</p>`;
+        <dl class="ryours" style="margin-top:18px"><div class="big"><dt>${t("rwRefStats")}</dt><dd class="num">${P ? P.referrals : 0}</dd></div><div><dt>XP</dt><dd class="num">+${(P ? P.referrals : 0) * 150}</dd></div></dl>
+        <p class="hint">${t("rwRefHow2")}</p>`;
     }
     const creator = !LIVE ? "" : !S.account ? `<p class="soft">${t("rConnectP")}</p>`
       : `<dl class="ryours"><div class="big"><dt>${t("rAvail")}</dt><dd class="num">${fmtEth(S.creatorFees, 5)} ETH</dd></div>
           <div><dt>${t("rLife")}</dt><dd class="num">${fmtEth(rec.creatorEarned, 5)} ETH</dd></div><div><dt>${t("rMkts")}</dt><dd class="num">${rec.marketsCreated}</dd></div><div><dt>${t("rVolOn")}</dt><dd class="num">${fmtEth(rec.creatorVolume, 3)} ETH</dd></div></dl>
          <div class="l-row"><button class="btn primary" data-act="wcreator" ${S.creatorFees === 0n || S.busy ? "disabled" : ""}>${t("withdraw")}</button><a class="btn" href="#/create">${t("createMarket")}</a></div>`;
     const curLv = P ? P.level : 0;
-    const levels = names.map((n, i) => `<tr class="${curLv === i + 1 ? "cur" : ""}"><td><span class="lv-mini num">${i + 1}</span> ${esc(n)}</td><td class="r num">${tbl.xp[i].toLocaleString("en-US")}</td><td class="r num">${tbl.disc[i] / 100}%</td><td class="r num">${tbl.ref[i] / 100}%</td></tr>`).join("");
-    const earn = [1, 2, 3, 4, 5, 6].map((n) => `<li><span>${t("xp" + n)}</span><b class="num">${t("xp" + n + "v")}</b></li>`).join("");
+    const levels = names.map((n, i) => `<tr class="${curLv === i + 1 ? "cur" : ""}"><td><span class="lv-mini num">${i + 1}</span> ${esc(n)}</td><td class="r num">${tblXp[i].toLocaleString("en-US")} XP</td></tr>`).join("");
+    const earn = [1, 2, 3, 4, 6].map((n) => `<li><span>${t("xp" + n)}</span><b class="num">${t("xp" + n + "v")}</b></li>`).join("");
     return `
       <div class="wrap">${banner()}
         <div class="page-head"><div><h1 class="title">${t("rwTitle")}</h1><p class="sub">${t("rwSub")}</p></div></div>
@@ -1353,7 +1336,7 @@
           <div class="card pad"><h2 class="h">${t("rwCreator")} · ${cfee}%</h2>${creator}</div>
         </div>
         <div class="two-col section" style="margin-top:40px">
-          <div><h2 class="h">${t("rwLevels")}</h2><div class="scroll-x"><table class="tb lv-table"><thead><tr><th>Level</th><th class="r">XP</th><th class="r">${t("rwPerkDisc")}</th><th class="r">${t("rwPerkRef")}</th></tr></thead><tbody>${levels}</tbody></table></div></div>
+          <div><h2 class="h">${t("rwLevels")}</h2><div class="scroll-x"><table class="tb lv-table"><thead><tr><th>Level</th><th class="r">${t("rwFrom")}</th></tr></thead><tbody>${levels}</tbody></table></div></div>
           <div><h2 class="h">${t("rwEarnXp")}</h2><ul class="xp-list">${earn}</ul></div>
         </div>
       </div>${footer()}`;
@@ -1574,12 +1557,12 @@
     const STEPS = [
       { r: "#/", sel: ".ask", k: 1 }, { r: "#/", sel: ".hero-board", k: 2 },
       { r: "#/markets", sel: ".board", k: 3 }, { r: "#/markets", sel: ".filters.f2", k: 4 },
-      { r: "#/create", sel: "#f-l", k: 5 }, { r: "#/create", sel: ".paid-opt", k: 6 },
+      { r: "#/create", sel: "#f-l", k: 5 },
       { r: "#/rewards", sel: ".rw-profile", k: 7 }, { r: "#/rewards", sel: ".rw-ref", k: 8 },
       { r: null, sel: "#sbar", k: 9 },
     ];
     let i = -1, el = null;
-    const usd = String(PAID_USD);
+    const usd = "";
     function close() { i = -1; if (el) el.remove(); el = null; document.documentElement.classList.remove("touring"); LS.set("callit.tour", "1"); }
     function place() {
       if (i < 0) return;
@@ -1727,25 +1710,14 @@
       d.busy = false; render();
     },
     reload0() { location.reload(); },
-    async buypaid(el) {
-      const id = Number(el.dataset.id), price = S.hub.profile ? S.hub.profile.price : S.hub.price, ref = await refAddress();
-      return act("paid", () => Hub.send("buyPaid", [id, ref], price), t("okPaid"));
-    },
-    async wref() { return act("w", () => Hub.send("withdrawReferral", []), t("okWithdraw")); },
-    async wpaid() { return act("w", () => Hub.send("withdrawRevenue", [S.account]), t("okWithdraw")); },
-    async reprice() {
-      const wei = ethers.parseEther((PAID_USD / S.usd).toFixed(6));
-      return act("w", () => Hub.send("setPrice", [wei, S.hub.duration]), t("okResolve"));
-    },
     async copylink(el) {
       try { await navigator.clipboard.writeText(el.dataset.v); toast(t("copied")); } catch { toast(el.dataset.v); }
     },
     async deployhub() {
-      const d = S.hubDep, price = parseAmount(d.price);
-      if (!price) return;
+      const d = S.hubDep;
       d.err = ""; d.busy = true; render();
       try {
-        const c = await new ethers.ContractFactory(HUB_ABI, HUB_BYTECODE, await Wallet.signer()).deploy(ADDRESS, price);
+        const c = await new ethers.ContractFactory(HUB_ABI, HUB_BYTECODE, await Wallet.signer()).deploy(ADDRESS);
         toast(t("sent"), txUrl(c.deploymentTransaction().hash));
         await c.waitForDeployment();
         d.address = await c.getAddress();
@@ -1755,8 +1727,9 @@
     },
     tour() { Tour.start(); },
     freset() { S.ui.f = { traders: "", vol: "", stake: "" }; S.ui.q = ""; S.ui.cat = "all"; S.ui.state = "open"; S.ui.sort = "featured"; render(); },
-    async copyca(el) {
-      try { await navigator.clipboard.writeText(ADDRESS); toast(t("copied") + " · " + ADDRESS); } catch { toast(ADDRESS); }
+    async copyca() {
+      if (!CA) return;
+      try { await navigator.clipboard.writeText(CA); toast(t("caCopied")); } catch { toast(CA); }
     },
     async copyaddr(el) {
       try { await navigator.clipboard.writeText(S.dep.address); el.textContent = t("copied"); } catch { toast(S.dep.address); }
@@ -1799,13 +1772,12 @@
     else if (el.dataset.in === "q" && !LIVE) { S.ui.q = el.value; $("#grid").innerHTML = gridHtml(); }
     else if (el.dataset.in === "manual") S.dep.manual = el.value;
     else if (el.dataset.in === "rwname") { S.rw.name = el.value.toLowerCase(); S.rw.err = ""; }
-    else if (el.dataset.in === "hubprice") S.hubDep.price = el.value;
+
     else if (el.dataset.in === "dliq") { S.dep.liq = el.value; render(); }
     else if (el.dataset.form) { S.form[el.dataset.form] = el.value; if (el.dataset.form === "l" && $("#rankNow")) $("#rankNow").textContent = rankNowText(); }
   });
   document.addEventListener("change", (ev) => {
     const el = ev.target;
-    if (el.dataset.in === "paidopt") { S.paidOpt = el.checked; el.closest(".paid-opt").classList.toggle("on", el.checked); }
     if (el.dataset.in === "sort" || el.dataset.in === "state") { S.ui[el.dataset.in] = el.value; $("#grid").innerHTML = gridHtml(); }
   });
   document.addEventListener("submit", async (ev) => {
@@ -1832,11 +1804,6 @@
     else if (S.account && liq > S.eth) f.err = t("insufficient");
     if (f.err) return render();
     const res = await act("create", () => api.send("createMarket", [q, f.d.trim(), f.cat, f.img.trim(), close], liq), t("okCreate"));
-    if (res && S.paidOpt && S.hub.on && res.id != null) {
-      const price = S.hub.profile ? S.hub.profile.price : S.hub.price, ref = await refAddress();
-      await act("paid", () => Hub.send("buyPaid", [res.id, ref], price), t("okPaid"));
-      S.paidOpt = false;
-    }
     if (res) {
       S.form = { q: "", d: "", cat: f.cat, img: "", t: "", l: "", err: "" };
       go(res.id != null ? "#/market/" + res.id : "#/markets");
@@ -1860,10 +1827,7 @@
   (async () => {
     onRoute();
     if (LIVE && LS.get("grillzv.connected")) { try { S.account = await Wallet.silent(); } catch {} }
-    refreshUsd().then(() => render());
     await refresh();
     setInterval(() => { if (!document.hidden && !S.busy) refresh(); }, 15000);
-    setInterval(refreshUsd, 300000);
-    if (!LS.get("callit.tour")) setTimeout(() => Tour.start(), 900);
   })();
 })();

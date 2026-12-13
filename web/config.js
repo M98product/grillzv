@@ -5,6 +5,14 @@
 //  Until an address is set the site shows "Not deployed": it never displays sample data.
 // ─────────────────────────────────────────────────────────────────────────────
 window.GRILLZV_CONFIG = {
+  // ═══════════════════════════════════════════════════════════════════
+  //  CA — paste your contract address between the quotes when you launch.
+  //  Example:  ca: "0x1234…abcd",
+  //  Leave it empty ("") and the site shows "CA soon".
+  // ═══════════════════════════════════════════════════════════════════
+  ca: "",
+
+
   // Network the site uses: 46630 = Robinhood Chain Testnet, 4663 = Robinhood Chain (mainnet)
   chainId: 4663,
 
@@ -13,12 +21,11 @@ window.GRILLZV_CONFIG = {
     4663: "0x5BD5351d413947EE492CA5db2C440ad5AC9edc1e", //  ← contract address on mainnet
   },
 
-  // Rewards & Callit Paid contract (deployed from the site: #/launch). Empty = not live yet.
+  // Rewards contract: usernames, referral links, XP (deployed from the site: #/launch). Empty = not live yet.
   hub: {
     46630: "",
     4663: "",
   },
-  paidUsd: 299, // Callit Paid plan shown on the site, in USD
 
   // Links shown in the status bar. Leave empty to hide.
   social: { x: "", discord: "" },

@@ -841,3 +841,9 @@ body { padding-bottom: 34px; }
 .tour-btns { display: flex; align-items: center; gap: 8px; } .tour-btns span { flex: 1; }
 @media (max-width: 1100px) { .rw-grid { grid-template-columns: 1fr; } }
 .lv-head .lv-badge span { color: var(--paper); font-size: 26px; }
+
+.ca-bar.off { cursor: default; color: var(--dim); font-size: 13px; font-weight: 500; }
+.ca-bar.off b { background: var(--raise); color: var(--soft); }
+.ca-bar.off:hover { border-style: dashed; border-color: var(--line-strong); background: color-mix(in srgb, var(--panel) 70%, transparent); }
+.sb-b b { font-size: 10px; letter-spacing: .06em; background: var(--ink); color: var(--paper); border-radius: 4px; padding: 2px 5px; }
+.sb-b.dim b { background: var(--raise); color: var(--soft); }
