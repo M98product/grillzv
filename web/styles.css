@@ -1550,3 +1550,20 @@ tr.kol-row td:first-child { box-shadow: inset 2px 0 0 #a98cff !important; }
 .ad-row.kolr { grid-template-columns: 26px 1fr auto; }
 .kol-ic { display: grid; place-items: center; }
 .modal textarea { border-radius: 9px; border: 1px solid #2c3037; background: #0e1013; color: #fff; padding: 10px 12px; font-size: 13px; font-family: inherit; resize: vertical; } .modal textarea:focus { outline: none; border-color: #5b74ff; }
+/* tracker window: minimize and dock to a side */
+.tkm-dock { display: inline-flex; gap: 0; padding: 2px; border-radius: 7px; background: #ffffff08; }
+.tkm-dock .sp-ib { width: 24px; height: 24px; } .tkm-dock .sp-ib.on { background: #526fff2e; color: #aebbff; }
+#tkmini.min { height: 42px !important; min-height: 42px; resize: none; } #tkmini.min .tkm-b, #tkmini.min::after { display: none; }
+#tkmini.dock-l, #tkmini.dock-r { top: 0 !important; bottom: 32px !important; height: auto !important; max-height: none; border-radius: 0; resize: horizontal; min-width: 300px; max-width: 46vw; box-shadow: none; }
+#tkmini.dock-l { left: 0 !important; right: auto; border-width: 0 1px 0 0; }
+#tkmini.dock-r { right: 0 !important; left: auto !important; border-width: 0 0 0 1px; direction: rtl; } #tkmini.dock-r > * { direction: ltr; }
+#tkmini.dock-l.min, #tkmini.dock-r.min { top: auto !important; bottom: 40px !important; height: 42px !important; border-radius: 10px; border-width: 1px; }
+#tkmini.dock-l.min { left: 12px !important; } #tkmini.dock-r.min { right: 12px !important; }
+:root.tk-dock-l body { padding-left: var(--tkw, 380px); } :root.tk-dock-r body { padding-right: var(--tkw, 380px); }
+:root.tk-dock-l .sbar, :root.tk-dock-r .sbar { z-index: 95; }
+:root.tk-hint-l body::before, :root.tk-hint-r body::before { content: ""; position: fixed; top: 0; bottom: 32px; width: 380px; z-index: 89; background: #526fff1a; border: 2px dashed #526fff88; pointer-events: none; }
+:root.tk-hint-l body::before { left: 0; } :root.tk-hint-r body::before { right: 0; }
+#tkmini header { gap: 4px; padding: 0 6px 0 10px; }
+#tkmini header b { margin-right: 4px; white-space: nowrap; }
+.tkm-live { width: 7px; height: 7px; border-radius: 50%; background: #2fe39a; box-shadow: 0 0 0 3px #2fe39a26; flex: none; }
+#tkmini header .sp-ib { flex: none; }

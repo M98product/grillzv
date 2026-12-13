@@ -1211,7 +1211,7 @@
     const newest = Math.max(TK.seen, ...feed.map((f) => f.time));
     if (!TK.seen) { TK.seen = newest; tkSave(); return; }
     if (fresh.length) {
-      if (!TK.mini) TK.unread += fresh.length;
+      if (!TK.mini || TK.min) TK.unread += fresh.length;
       if (TK.notify) for (const f of fresh.filter((x) => { const w = TK.list.find((y) => same(y.addr, x.trader)); return !(w && w.mute); }).slice(-3)) {
         const m = marketById(f.marketId), txt = `${tkLabel(f.trader)} ${f.isBuy ? "bought" : "sold"} ${f.isYes ? "Yes" : "No"} · ${fmtEth(f.eth, 4)} ETH${m ? " · " + m.question : ""}`;
         toast(txt, "", !f.isBuy);
@@ -1993,7 +1993,10 @@
   const compact = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n));
   function paintMini() {
     let box = $("#tkmini");
-    if (!TK.mini) { if (box) box.remove(); return; }
+    const root = document.documentElement;
+    if (!TK.mini) { if (box) box.remove(); root.classList.remove("tk-dock-l", "tk-dock-r"); return; }
+    const W0 = (() => { try { return JSON.parse(LS.get("quorum.tkwin")) || {}; } catch { return {}; } })();
+    TK.dock = TK.dock ?? (W0.dock || ""); TK.min = TK.min ?? !!W0.min;
     if (!box) {
       box = document.createElement("div"); box.id = "tkmini"; document.body.appendChild(box);
       let r = null; try { r = JSON.parse(LS.get("quorum.tkwin")); } catch {}
@@ -2002,24 +2005,51 @@
       r.w = Math.min(Math.max(320, r.w), W - 20); r.h = Math.min(Math.max(200, r.h), H - 60);
       r.x = Math.min(Math.max(0, r.x), W - 120); r.y = Math.min(Math.max(0, r.y), H - 80);
       Object.assign(box.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px", bottom: "auto" });
-      const save = () => { const b = box.getBoundingClientRect(); LS.set("quorum.tkwin", JSON.stringify({ x: b.left, y: b.top, w: b.width, h: b.height })); };
-      new ResizeObserver(() => { clearTimeout(box._t); box._t = setTimeout(save, 200); }).observe(box);
+      if ((r.dock || "") && !TK.dock) TK.dock = r.dock;
+      if (TK.dock) { box.style.left = ""; box.style.top = ""; box.style.height = ""; box.style.width = (r.dw || 380) + "px"; document.documentElement.style.setProperty("--tkw", (r.dw || 380) + "px"); }
+      const save = () => { if (TK.dock || TK.min) return; const b = box.getBoundingClientRect(); const r0 = (() => { try { return JSON.parse(LS.get("quorum.tkwin")) || {}; } catch { return {}; } })(); LS.set("quorum.tkwin", JSON.stringify({ ...r0, x: b.left, y: b.top, w: b.width, h: b.height })); };
+      box._save = save;
+      new ResizeObserver(() => { clearTimeout(box._t); box._t = setTimeout(() => { if (TK.dock && !TK.min) { const r0 = (() => { try { return JSON.parse(LS.get("quorum.tkwin")) || {}; } catch { return {}; } })(); const w = box.getBoundingClientRect().width; LS.set("quorum.tkwin", JSON.stringify({ ...r0, dw: w })); document.documentElement.style.setProperty("--tkw", w + "px"); } else save(); }, 150); }).observe(box);
       box.addEventListener("pointerdown", (e) => {
         const hd = e.target.closest("header"); if (!hd || e.target.closest("button, a")) return;
-        e.preventDefault(); const b = box.getBoundingClientRect(), ox = e.clientX - b.left, oy = e.clientY - b.top;
-        box.classList.add("drag"); hd.setPointerCapture(e.pointerId);
-        const mv = (ev) => { box.style.left = Math.min(Math.max(0, ev.clientX - ox), innerWidth - 120) + "px"; box.style.top = Math.min(Math.max(0, ev.clientY - oy), innerHeight - 50) + "px"; };
-        const up = () => { box.classList.remove("drag"); hd.removeEventListener("pointermove", mv); hd.removeEventListener("pointerup", up); save(); };
-        hd.addEventListener("pointermove", mv); hd.addEventListener("pointerup", up);
+        e.preventDefault();
+        if (TK.dock) { const r0 = (() => { try { return JSON.parse(LS.get("quorum.tkwin")) || {}; } catch { return {}; } })(); tkDock("", true); Object.assign(box.style, { left: Math.max(0, e.clientX - 120) + "px", top: Math.max(0, e.clientY - 20) + "px", width: (r0.w || 420) + "px", height: (r0.h || 460) + "px" }); }
+        const b = box.getBoundingClientRect(), ox = e.clientX - b.left, oy = e.clientY - b.top;
+        box.classList.add("drag");
+        // drop against the left or right edge to dock it there
+        const edge = (x) => (x < 40 ? "left" : x > innerWidth - 40 ? "right" : "");
+        const mv = (ev) => { box.style.left = Math.min(Math.max(0, ev.clientX - ox), innerWidth - 120) + "px"; box.style.top = Math.min(Math.max(0, ev.clientY - oy), innerHeight - 50) + "px"; const e2 = edge(ev.clientX); root.classList.toggle("tk-hint-l", e2 === "left"); root.classList.toggle("tk-hint-r", e2 === "right"); };
+        const up = (ev) => { box.classList.remove("drag"); root.classList.remove("tk-hint-l", "tk-hint-r"); removeEventListener("pointermove", mv); removeEventListener("pointerup", up); const e2 = edge(ev.clientX); if (e2) tkDock(e2); else { save(); const r0 = (() => { try { return JSON.parse(LS.get("quorum.tkwin")) || {}; } catch { return {}; } })(); LS.set("quorum.tkwin", JSON.stringify({ ...r0, dock: "" })); } };
+        addEventListener("pointermove", mv); addEventListener("pointerup", up);
       });
     }
     const list = (S.feed || []).filter((f) => tkHas(f.trader)).slice(0, 14);
     const keep = box.querySelector(".tkm-b"), st = keep ? keep.scrollTop : 0;
-    box.innerHTML = `<header title="Drag to move"><span class="tkm-grip">⋮⋮</span><b>${TRACK_IC} Tracker</b><span class="sb-st"><i></i>LIVE</span><span class="sp"></span><button class="sp-ib${TK.notify ? " on" : ""}" data-act="tknotify" title="Alerts ${TK.notify ? "on" : "off"}">${BELL_IC}</button><a class="btn sm" href="#/tracker" data-act="tkminiopen">Open</a><button class="sp-ib" data-act="tkmini" title="Close">${WI.x}</button></header>
+    box.classList.toggle("min", !!TK.min); box.classList.toggle("dock-l", TK.dock === "left"); box.classList.toggle("dock-r", TK.dock === "right");
+    root.classList.toggle("tk-dock-l", TK.dock === "left" && !TK.min); root.classList.toggle("tk-dock-r", TK.dock === "right" && !TK.min);
+    box.innerHTML = `<header title="Drag to move · drop on the left or right edge to dock"><span class="tkm-grip">⋮⋮</span><b>${TRACK_IC} Tracker</b><i class="tkm-live" title="Live"></i>${TK.min && TK.unread ? `<i class="nav-n num">${TK.unread}</i>` : ""}<span class="sp"></span>
+      <span class="tkm-dock"><button class="sp-ib${TK.dock === "left" ? " on" : ""}" data-act="tkdock" data-v="left" title="Dock left">${DOCK_L}</button><button class="sp-ib${!TK.dock ? " on" : ""}" data-act="tkdock" data-v="" title="Floating window">${DOCK_F}</button><button class="sp-ib${TK.dock === "right" ? " on" : ""}" data-act="tkdock" data-v="right" title="Dock right">${DOCK_R}</button></span>
+      <button class="sp-ib" data-act="tkmin" title="${TK.min ? "Expand" : "Minimize"}">${TK.min ? MAX_IC : MIN_IC}</button><button class="sp-ib${TK.notify ? " on" : ""}" data-act="tknotify" title="Alerts ${TK.notify ? "on" : "off"}">${BELL_IC}</button><a class="sp-ib" href="#/tracker" data-act="tkminiopen" title="Open the full Tracker page">${OPEN_IC}</a><button class="sp-ib" data-act="tkmini" title="Close">${WI.x}</button></header>
       <div class="tkm-b">${!TK.list.length ? `<p>No wallet tracked yet. Press the target icon next to a trader, or open the Tracker to paste an address.</p>`
         : list.length ? list.map((f) => { const m = marketById(f.marketId); return m ? `<a class="tkm-r ${f.isBuy ? "buy" : "sell"}" href="#/market/${m.id}">${avatar(f.trader, 22)}<span><b>${nameHtml(f.trader, tkLabel(f.trader))}</b> <em class="${f.isBuy ? "up" : "down"}">${f.isBuy ? "bought" : "sold"}</em> <i class="tag ${f.isYes ? "yes" : "no"}">${f.isYes ? "Yes" : "No"}</i><small>${esc(m.question)}</small></span><span class="r"><b class="num ${f.isBuy ? "up" : "down"}">${fmtEth(f.eth, 4)}</b><small>${esc(ago(f.time))}</small></span></a>` : ""; }).join("")
         : `<p>Tracking ${TK.list.length} wallet${TK.list.length === 1 ? "" : "s"}. Their next trades show up here.</p>`}</div>`;
     const nb = box.querySelector(".tkm-b"); if (nb && st) nb.scrollTop = st;
+  }
+  const DOCK_L = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.400"><rect x="1.500" y="2.500" width="13" height="11" rx="1.500"/><rect x="1.500" y="2.500" width="5" height="11" rx="1.500" fill="currentColor" fill-opacity=".35"/></svg>`;
+  const DOCK_R = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.400"><rect x="1.500" y="2.500" width="13" height="11" rx="1.500"/><rect x="9.500" y="2.500" width="5" height="11" rx="1.500" fill="currentColor" fill-opacity=".35"/></svg>`;
+  const DOCK_F = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.400"><rect x="1.500" y="2.500" width="13" height="11" rx="1.500"/><rect x="5" y="5.500" width="7" height="5" rx="1" fill="currentColor" fill-opacity=".35"/></svg>`;
+  const OPEN_IC = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.500h4.500V7M13.500 2.500 7.500 8.500M12 9.500v3a1 1 0 0 1-1 1H3.500a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/></svg>`;
+  const MIN_IC = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round"><path d="M3.500 8h9"/></svg>`;
+  const MAX_IC = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.500"><rect x="3" y="3" width="10" height="10" rx="1.500"/></svg>`;
+  function tkDock(side, keepOpen) {
+    TK.dock = side || ""; if (!keepOpen) TK.min = false;
+    const box = $("#tkmini"), r0 = (() => { try { return JSON.parse(LS.get("quorum.tkwin")) || {}; } catch { return {}; } })();
+    LS.set("quorum.tkwin", JSON.stringify({ ...r0, dock: TK.dock, min: TK.min }));
+    if (box) {
+      if (TK.dock) { box.style.left = ""; box.style.top = ""; box.style.height = ""; box.style.width = (r0.dw || 380) + "px"; }
+      else if (!keepOpen) { Object.assign(box.style, { left: (r0.x ?? 12) + "px", top: (r0.y ?? innerHeight - 504) + "px", width: (r0.w || 420) + "px", height: (r0.h || 460) + "px" }); }
+    }
+    paintMini();
   }
   function paintStatus() {
     paintMini();
@@ -3185,6 +3215,8 @@
       const n = tkImport(f.c); toast(n ? `Imported ${n} wallet${n === 1 ? "" : "s"}` : "Nothing new to import", "", !n); render(); if (n) loadTracker(true).then(render);
     },
     tkmini() { TK.mini = !TK.mini; if (TK.mini) { TK.unread = 0; tkSave(); } paintStatus(); renderBar(route()); },
+    tkdock(el) { tkDock(el.dataset.v); },
+    tkmin() { TK.min = !TK.min; if (!TK.min) TK.unread = 0; const r0 = (() => { try { return JSON.parse(LS.get("quorum.tkwin")) || {}; } catch { return {}; } })(); LS.set("quorum.tkwin", JSON.stringify({ ...r0, min: TK.min })); paintMini(); renderBar(route()); },
     tkminiopen() { TK.mini = false; paintStatus(); },
     tktab(el) { TK.tab = el.dataset.v; render(); },
     tknotify() { TK.notify = !TK.notify; tkSave(); render(); if (TK.notify) actions.tkperm(); },
