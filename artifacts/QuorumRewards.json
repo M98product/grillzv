@@ -1,0 +1,357 @@
+{
+  "contractName": "QuorumRewards",
+  "abi": [
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "hub_",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "weiPerPoint_",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "inputs": [],
+      "name": "BadParams",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NotOwner",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NothingToClaim",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "TransferFailed",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "VaultEmpty",
+      "type": "error"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "account",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "points",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        }
+      ],
+      "name": "Claimed",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "from",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        }
+      ],
+      "name": "Funded",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "from",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "to",
+          "type": "address"
+        }
+      ],
+      "name": "OwnershipTransferred",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "weiPerPoint",
+          "type": "uint256"
+        }
+      ],
+      "name": "RateSet",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "to",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        }
+      ],
+      "name": "Withdrawn",
+      "type": "event"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "name": "MULT_X100",
+      "outputs": [
+        {
+          "internalType": "uint16",
+          "name": "",
+          "type": "uint16"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "claim",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "account",
+          "type": "address"
+        }
+      ],
+      "name": "claimable",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "points",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "name": "claimedPoints",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "fund",
+      "outputs": [],
+      "stateMutability": "payable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "hub",
+      "outputs": [
+        {
+          "internalType": "contract IQuorumHub",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "owner",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "account",
+          "type": "address"
+        }
+      ],
+      "name": "pointsOf",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "weiPerPoint_",
+          "type": "uint256"
+        }
+      ],
+      "name": "setRate",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "totalPaid",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "to",
+          "type": "address"
+        }
+      ],
+      "name": "transferOwnership",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "account",
+          "type": "address"
+        }
+      ],
+      "name": "unclaimedPoints",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "weiPerPoint",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        }
+      ],
+      "name": "withdraw",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "stateMutability": "payable",
+      "type": "receive"
+    }
+  ],
+  "bytecode": "0x60a0604052346101a457604051601f610b7c38819003918201601f19168301916001600160401b0383118484101761018e5780849260409485528339810103126101a45780516001600160a01b03811691908290036101a4576020015160405190919061010081016001600160401b0381118282101761018e5760405260648152607860208201526096604082015260c8606082015260fa608082015261012c60a082015261019060c08201526101f460e082015260009060005b600881106101685750506004558015610157577faaeb483bfbd8cfd510c2bf9558f92d3b588e733adf62f05e2e3de2486d13279d916020916080523360018060a01b0319600054161760005580600155604051903360007f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e08180a38152a16040516109d290816101aa82396080518181816103bf01526106fa0152f35b63019af63760e01b60005260046000fd5b9091602060019161ffff8551169061ffff8560041b92831b921b191617930191016100ba565b634e487b7160e01b600052604160045260246000fd5b600080fdfe60806040526004361015610023575b361561001957600080fd5b61002161069a565b005b60003560e01c806301813cbd1461053557806310dff60e146104f75780631d455833146104c85780632e1a7d4d1461044657806334fcf437146103ee578063365a86fc146103a9578063402914f5146103625780634e71d92d146102115780636025a3c1146101f35780638da5cb5b146101ca578063b60d4288146101b6578063cf6a44031461017f578063e7b0f666146101615763f2fde38b0361000e573461015c57602036600319011261015c576004356001600160a01b0381169081900361015c576000546001600160a01b0381163381900361014b57821561013a5782907f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0600080a36001600160a01b03191617600055005b63019af63760e01b60005260046000fd5b6330cd747160e01b60005260046000fd5b600080fd5b3461015c57600036600319011261015c576020600254604051908152f35b3461015c57602036600319011261015c576004356001600160a01b038116810361015c576101ae6020916106d9565b604051908152f35b600036600319011261015c5761002161069a565b3461015c57600036600319011261015c576000546040516001600160a01b039091168152602090f35b3461015c57600036600319011261015c576020600154604051908152f35b3461015c57600036600319011261015c5760055460ff811661013a5760ff1916600117600555610240336105c4565b80158015610358575b61034757600154478181106103365780610263838561067a565b1161030f575b5050336000526003602052604060002061028482825461068d565b90556102926001548261067a565b61029e8160025461068d565b600255600080808084335af16102b261063a565b50156102fe5760209160405190815281838201527f987d620f307ff6b94d58743cb7a7509f24071586a77759b77c2d4e29f75a2f9a60403392a260ff1960055416600555604051908152f35b6312171d8360e31b60005260046000fd5b909150811561032057048180610269565b634e487b7160e01b600052601260045260246000fd5b63160dbed760e11b60005260046000fd5b6312d37ee560e31b60005260046000fd5b5060015415610249565b3461015c57602036600319011261015c576004356001600160a01b038116810361015c576103916040916105c4565b61039d6001548261067a565b82519182526020820152f35b3461015c57600036600319011261015c576040517f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03168152602090f35b3461015c57602036600319011261015c57600054600435906001600160a01b0316330361014b576020817faaeb483bfbd8cfd510c2bf9558f92d3b588e733adf62f05e2e3de2486d13279d92600155604051908152a1005b3461015c57602036600319011261015c57600054600435906001600160a01b03163381900361014b5747821161013a57600080808481945af161048761063a565b50156102fe576000546040519182526001600160a01b0316907f7084f5476618d8e60b11ef0d7d3f06914655adb8793e28ff7f018d4c76d505d590602090a2005b3461015c57602036600319011261015c576004356001600160a01b038116810361015c576101ae6020916105c4565b3461015c57602036600319011261015c576004356001600160a01b0381169081900361015c5760005260036020526020604060002054604051908152f35b3461015c57602036600319011261015c57600435600881101561015c5761ffff610560602092610570565b90549060031b1c16604051908152f35b90600882101561058b57601e8260041c6004019260011b1690565b634e487b7160e01b600052603260045260246000fd5b919082039182116105ae57565b634e487b7160e01b600052601160045260246000fd5b6105cd816106d9565b6001600160a01b03909116600090815260036020526040902054808211156105fb576105f8916105a1565b90565b5050600090565b90601f8019910116810190811067ffffffffffffffff82111761062457604052565b634e487b7160e01b600052604160045260246000fd5b3d15610675573d9067ffffffffffffffff82116106245760405191610669601f8201601f191660200184610602565b82523d6000602084013e565b606090565b818102929181159184041417156105ae57565b919082018092116105ae57565b6040513481527f5af8184bef8e4b45eb9f6ed7734d04da38ced226495548f46e0c8ff8d7d9a52460203392a2565b90600881101561058b5760051b0190565b604051633c6d7deb60e11b81526001600160a01b03918216600482018190527f00000000000000000000000000000000000000000000000000000000000000009092169190600090602081602481875afa809160009161095c575b5090610950575b506040519163441e006b60e11b83526004830152602082602481865afa9182156109105760009261091c575b5060640190816064116105ae5760646107856004936101009361067a565b04926040519283809263caa6220560e01b82525afa90811561091057600091610863575b50906000906000905b600882106107c5575b5050606491500490565b909163ffffffff6107d684866106c8565b5116908183111561085c5760018401908185116105ae5761084061082660019461084694600881106000146108535761081463ffffffff918b6106c8565b51165b8088101561084e5750866105a1565b61ffff61083288610570565b90549060031b1c169061067a565b9061068d565b9201906107b2565b6105a1565b50600019610817565b92506107bb565b6101003d8111610909575b6108788183610602565b8101610100828203126108ed5780601f830112156108ed5760405192610100840184811067ffffffffffffffff8211176108f557604052839261010081019283116108f157925b8284106108d05750505050386107a9565b835163ffffffff811681036108ed578152602093840193016108bf565b8280fd5b5080fd5b634e487b7160e01b82526041600452602482fd5b503d61086e565b6040513d6000823e3d90fd5b9091506020813d602011610948575b8161093860209383610602565b8101031261015c57519038610767565b3d915061092b565b61ffff9150163861073b565b6020813d602011610994575b8161097560209383610602565b810103126108f157519061ffff82168203610991575038610734565b80fd5b3d915061096856fea2646970667358221220321b9e8f45c039ff4263f65031bb730a39d49c8dbb2c2096749d8ca518ac691064736f6c634300081c0033"
+}

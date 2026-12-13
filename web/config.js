@@ -37,6 +37,14 @@ window.GRILLZV_CONFIG = {
     4663: "0xaF17D3d6e409f713832e98001225f73274a92594",
   },
 
+  // XP rewards vault: users claim ETH for their points (deployed from the Admin tab). Empty = not live yet.
+  vault: {
+    4663: "",
+  },
+
+  // Public address of the site, used in referral links.
+  siteUrl: "https://quorummarkets.xyz",
+
   // First block the site scans for on-chain events (the RPC refuses scans from block 0).
   fromBlock: {
     4663: 130000000,

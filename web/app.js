@@ -27,6 +27,10 @@
   const HUB = LIVE ? (isAddr(CONFIG_HUB) ? CONFIG_HUB : isAddr(LOCAL_HUB) ? LOCAL_HUB : "") : "";
   const AV_CFG = (CFG.avatars || {})[CHAIN_ID] || "", AV_LOCAL = LS.get("enrorax.avatars." + CHAIN_ID) || "";
   const AVATARS = isAddr(AV_CFG) ? AV_CFG : isAddr(AV_LOCAL) ? AV_LOCAL : "";
+  const SITE_URL = String(CFG.siteUrl || "").replace(/\/+$/, "");
+  const refLink = (name) => (SITE_URL || location.origin + location.pathname.replace(/\/index\.html$/, "").replace(/\/$/, "")) + "/?ref=" + encodeURIComponent(name);
+  const V_CFG = (CFG.vault || {})[CHAIN_ID] || "", V_LOCAL = LS.get("quorum.vault." + CHAIN_ID) || "";
+  const VAULT = isAddr(V_CFG) ? V_CFG : isAddr(V_LOCAL) ? V_LOCAL : "";
   const FROM_BLOCK = Number((CFG.fromBlock || {})[CHAIN_ID] || 0);
   const CA = isAddr((CFG.ca || "").trim()) ? CFG.ca.trim() : "";
   const SOCIAL = CFG.social || {};
@@ -619,6 +623,7 @@
     if (!LIVE || !S.loaded) return;
     if (!force && AD.list && Date.now() - AD.at < 30000) return;
     if (hubRead) { try { AD.owner = await hubRead.owner(); AD.v2 = true; } catch { AD.v2 = false; AD.owner = null; } S.hubV2 = AD.v2; }
+    try { AD.vault = await loadVault(null); } catch { AD.vault = null; }
     if (HUB_OLD && AD.oldCount == null) { try { AD.oldCount = Number(await new ethers.Contract(HUB_OLD, HUB_ABI, netProvider).profileCount()); } catch { AD.oldCount = 0; } }
     const n = S.info.accountCount || 0;
     const [addrs, stats] = n ? await Promise.all([api.loadAddrs(0, n), api.loadLeaders(n)]) : [[], []];
@@ -637,7 +642,7 @@
       const s0 = st.get(a.toLowerCase()) || { trades: 0, volume: 0n, marketsCreated: 0, creatorEarned: 0n, creatorVolume: 0n };
       const [p, boost, bonus] = prof[i];
       const xp = p ? Number(p.xp) : 0;
-      return { addr: a, order: i + 1, name: p ? p.name : "", refs: p ? Number(p.referrals) : 0, referrer: p ? p.referrer : "", xp, boost, bonus, rank: rankOfXp(xp), ...s0, onChain: i < addrs.length };
+      return { addr: a, order: i + 1, name: p ? p.name : "", refs: p ? Number(p.referrals) : 0, referrer: p ? p.referrer : "", xp, boost, bonus, eff: effXp(xp, boost), rank: rankOfXp(effXp(xp, boost)), ...s0, onChain: i < addrs.length };
     }).reverse();
     for (const x of AD.list) if (x.name) S.names.set(x.addr.toLowerCase(), x.name);
     AD.at = Date.now();
@@ -662,6 +667,25 @@
     return `<div class="ad-card${a ? "" : " warn"}"><h3>Profile pictures</h3>
       ${a ? `<p>Contract deployed. Put this address in <code>avatars</code> in config.js (or send it to me) so everyone sees the photos. On this browser they already work.</p><code class="addr">${esc(a)}</code><button class="btn primary sm" data-act="copyv" data-v="${esc(a)}">${t("copy")}</button>`
         : `<p>Photos are stored on-chain in a small contract. Deploy it once (you pay the network fee, then each user pays for their own photo).</p><button class="btn primary sm" data-act="avdeploy" ${AD.busy ? "disabled" : ""}>${AD.busy === "av" ? "Deploying…" : "Turn on profile pictures"}</button>`}</div>`;
+  }
+  function adminVaultHtml() {
+    if (!S.hub.on || AD.v2 === false) return "";
+    const V = AD.vault;
+    if (!VAULT) {
+      const a = AD.vNew || "";
+      return `<div class="ad-card${a ? "" : " warn"}"><h3>XP rewards vault</h3>
+        ${a ? `<p>Vault deployed. Put this address in <code>vault</code> in config.js (or send it to me), then fund it here.</p><code class="addr">${esc(a)}</code><button class="btn primary sm" data-act="copyv" data-v="${esc(a)}">${t("copy")}</button>`
+          : `<p>Lets everyone claim ETH for their points. Points follow the rank, and you fund the vault (for example with protocol fees). Set the starting rate:</p>
+          <form class="ad-f" data-adf="vdeploy"><label>ETH paid per 1,000 points</label><div><input name="v" class="num" inputmode="decimal" value="0.001"><button class="btn primary sm" ${AD.busy ? "disabled" : ""}>${AD.busy === "vault" ? "Deploying…" : "Deploy vault"}</button></div></form>`}</div>`;
+    }
+    if (!V) return "";
+    const own = same(V.owner, S.account), dis = !own || AD.busy ? "disabled" : "";
+    return `<div class="ad-card"><h3>XP rewards vault</h3>
+      <div class="ad-kv"><span>Balance</span><b class="num">${fmtEth(V.bal, 5)} ETH</b><span>Paid so far</span><b class="num">${fmtEth(V.paid, 5)} ETH</b></div>
+      <form class="ad-f" data-adf="vrate"><label>ETH per 1,000 points (0 pauses claims)</label><div><input name="v" class="num" inputmode="decimal" value="${ethers.formatEther(V.rate * 1000n)}" ${dis}><button class="btn primary sm" ${dis}>Save</button></div></form>
+      <form class="ad-f" data-adf="vfund"><label>Add ETH to the vault</label><div><input name="v" class="num" inputmode="decimal" placeholder="0.05" ${dis}><button class="btn primary sm" ${dis}>Fund</button></div></form>
+      <form class="ad-f" data-adf="vwithdraw"><label>Take ETH back</label><div><input name="v" class="num" inputmode="decimal" placeholder="0.01" ${dis}><button class="btn sm" ${dis}>Withdraw</button></div></form>
+      ${own ? "" : `<p>Owned by ${short(V.owner)}.</p>`}</div>`;
   }
   function adminSetupHtml() {
     if (!S.hub.on) return `<div class="ad-card warn"><h3>Rewards contract</h3><p>No rewards contract is set in config.js.</p></div>`;
@@ -691,14 +715,14 @@
       pos = rows ? `<table class="tb"><thead><tr><th>Market</th><th>Shares</th><th class="r">Value</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="soft">No open positions.</p>`;
     }
     const can = adminCan(), dis = !can || AD.busy ? "disabled" : "";
-    const pts = Math.round(pointsOf(x.xp) * (1 + x.boost / 100));
+    const pts = pointsOf(effXp(x.xp, x.boost));
     return `<div class="ad-det">
       <div class="ad-who">${avatar(a, 52)}${pfpUrl(a) ? `<button class="btn sm ad-rmpfp" data-act="adrmpfp" title="Remove this profile picture">Remove photo</button>` : ""}<div><b>${x.name ? "@" + esc(x.name) : short(a)}</b><div class="ad-notches">${notch("ID", idOf(a), "copyv", idOf(a), "Copy ID")}${notch("Address", short(a), "copyv", a, t("copy"))}<a class="btn sm" href="${esc(addrUrl(a))}" target="_blank" rel="noopener">Explorer ↗</a></div></div></div>
       <div class="ad-stats">
         <div><span>Balance</span><b class="num">${d ? fmtEth(d.bal, 4) : "…"} ETH</b></div>
         <div><span>Rank</span><b>${rankTag(x.rank)}</b></div>
-        <div><span>XP</span><b class="num">${x.xp.toLocaleString("en-US")}</b>${x.bonus ? `<em class="num">incl. +${x.bonus.toLocaleString("en-US")} admin</em>` : ""}</div>
-        <div><span>Points</span><b class="num">${pts.toLocaleString("en-US")}</b><em class="num">${multOf(x.rank, x.boost)}X${x.boost ? ` (boost +${x.boost}%)` : ""}</em></div>
+        <div><span>XP</span><b class="num">${x.eff.toLocaleString("en-US")}</b><em class="num">${x.xp.toLocaleString("en-US")} base${x.bonus ? ` (+${x.bonus.toLocaleString("en-US")} admin)` : ""}${x.boost ? ` × ${(1 + x.boost / 100).toFixed(2)}` : ""}</em></div>
+        <div><span>Points</span><b class="num">${pts.toLocaleString("en-US")}</b><em class="num">${RANKS[x.rank].x}X rank multiplier</em></div>
         <div><span>Trades</span><b class="num">${x.trades}</b></div>
         <div><span>Volume</span><b class="num">${fmtEth(x.volume, 3)} ETH</b></div>
         <div><span>Questions</span><b class="num">${x.marketsCreated}</b></div>
@@ -708,7 +732,8 @@
       <div class="ad-edit">
         <form class="ad-f" data-adf="name"><label>Username</label><div><input id="ad-name" name="v" value="${esc(x.name)}" placeholder="a-z 0-9 _ (3 to 16)" ${dis}><button class="btn primary sm" ${dis}>Save</button>${x.name ? `<button type="button" class="btn sm" data-act="adclear" ${dis}>Remove</button>` : ""}</div></form>
         <form class="ad-f" data-adf="xp"><label>Add XP</label><div><input id="ad-xp" name="v" inputmode="numeric" placeholder="500" ${dis}><button class="btn primary sm" ${dis}>Add</button><button type="button" class="btn sm" data-act="adresetxp" ${dis || (!x.bonus ? "disabled" : "")}>Reset admin XP</button></div></form>
-        <form class="ad-f" data-adf="boost"><label>Reward boost (extra %, 0 to 1000)</label><div><input id="ad-boost" name="v" inputmode="numeric" value="${x.boost || ""}" placeholder="50" ${dis}><button class="btn primary sm" ${dis}>Save</button></div></form>
+        <form class="ad-f" data-adf="rank"><label>Set rank</label><div><select name="v" ${dis}>${RANKS.map((r, i) => `<option value="${i}" ${i === x.rank ? "selected" : ""}>${r.n} · ${r.x}X</option>`).join("")}</select><button class="btn primary sm" ${dis}>Apply</button></div></form>
+        <form class="ad-f" data-adf="boost"><label>XP boost (%, 0 to 1000) · raises rank and rewards</label><div><input id="ad-boost" name="v" inputmode="numeric" value="${x.boost || ""}" placeholder="50" ${dis}><button class="btn primary sm" ${dis}>Save</button></div></form>
         ${!can ? `<p class="soft">Editing needs the rewards contract v2 and its owner wallet (see the box on the left).</p>` : AD.busy ? `<p class="soft">Waiting for the transaction…</p>` : ""}
       </div>
       <h4>Portfolio</h4>${pos}
@@ -732,7 +757,7 @@
         <header class="wl-bar"><h2>People <span class="num dim">${AD.list ? AD.list.length : "…"}</span></h2><span class="sp"></span>
           <label class="col-search wl-search">${I.search}<input id="ad-q" data-adq="1" placeholder="Name, address or ID" value="${esc(AD.q)}" autocomplete="off"></label>
           <button class="btn sm" data-act="adreload">${AD.list ? "Refresh" : "Loading…"}</button></header>
-        ${adminSetupHtml()}${adminAvatarsHtml()}
+        ${adminSetupHtml()}${adminAvatarsHtml()}${adminVaultHtml()}
         <div class="ad-th"><span>Joined</span><span>User</span><span>Rank</span><span class="r">XP</span><span class="r">Trades</span><span class="r">Volume</span><span class="r">Questions</span></div>
         <div class="ad-rows">${AD.list == null ? '<div class="skel" style="height:300px;margin:12px"></div>' : rows || `<p class="wl-none">${q ? "No match." : "Nobody yet."}</p>`}</div>
         ${adminMarketsHtml()}
@@ -740,11 +765,16 @@
       <section class="ad-right">${adminDetailHtml()}</section>
     </div>`;
   }
+  async function vaultAdmin(method, args, value) {
+    AD.busy = "vault"; render();
+    try { await vaultSend(method, args, value); toast("Saved on-chain"); }
+    finally { AD.busy = ""; try { AD.vault = await loadVault(null); } catch {} S.rwAt = 0; render(); }
+  }
   async function adminTx(label, method, args, after) {
     if (!adminCan()) throw new Error("Only the rewards contract owner can do this.");
     AD.busy = label; render();
     try { await Hub.send(method, args); toast("Saved on-chain"); if (after) after(); }
-    finally { AD.busy = ""; await loadAdmin(true); S.rwAt = 0; render(); }
+    finally { AD.busy = ""; await loadAdmin(true); S.rwAt = 0; if (same(AD.sel, S.account) && hubRead) { try { Object.assign(S.hub, await Hub.load(S.account)); } catch {} } render(); }
   }
   async function adminImport() {
     const old = new ethers.Contract(HUB_OLD, HUB_ABI, netProvider);
@@ -1033,6 +1063,18 @@
   const hubRead = HUB ? new ethers.Contract(HUB, HUB_ABI, netProvider) : null;
   // ── profile pictures (on-chain, QuorumAvatars): fetched in batches, cached as blob URLs
   const AV_ABI = window.AVATARS_ABI, AV_BYTECODE = window.AVATARS_BYTECODE;
+  const V_ABI = window.VAULT_ABI, V_BYTECODE = window.VAULT_BYTECODE;
+  const vRead = VAULT ? new ethers.Contract(VAULT, V_ABI, netProvider) : null;
+  async function loadVault(who) {
+    if (!vRead) return null;
+    const [rate, bal, paid, owner, mine] = await Promise.all([vRead.weiPerPoint(), netProvider.getBalance(VAULT), vRead.totalPaid(), vRead.owner(), who ? vRead.claimable(who) : null]);
+    return { rate, bal, paid, owner, pts: mine ? Number(mine[0]) : 0, amt: mine ? mine[1] : 0n, claimed: who ? Number(await vRead.claimedPoints(who)) : 0 };
+  }
+  async function vaultSend(method, args, value) {
+    const signer = await Wallet.signer(), c = new ethers.Contract(VAULT, V_ABI, signer);
+    const tx = await sendTx(signer, await c[method].populateTransaction(...args, value ? { value } : {}));
+    toast(t("sent"), txUrl(tx.hash)); await tx.wait(); return { hash: tx.hash };
+  }
   const avRead = AVATARS ? new ethers.Contract(AVATARS, AV_ABI, netProvider) : null;
   const PFP = new Map(), pfpWant = new Set();
   let pfpT = null;
@@ -1161,10 +1203,30 @@
   ];
   const LV = () => RANKS.map((r) => r.n);
   const xpTable = () => (S.hub.table && S.hub.table.xp) || [0, 100, 300, 700, 1500, 3000, 6000, 12000];
+  // the admin boost multiplies XP, so it moves the rank and the points together
+  const effXp = (xp, boost) => Math.floor((xp * (100 + (boost || 0))) / 100);
   const rankOfXp = (xp) => { const tb = xpTable(); let r = 0; for (let i = 0; i < tb.length; i++) if (xp >= tb[i]) r = i; return r; };
   // points: XP earned inside each rank band × that rank's multiplier (like tax brackets, never goes down)
   const pointsOf = (xp) => { const tb = xpTable(); let p = 0; for (let i = 0; i < tb.length; i++) { const lo = tb[i], hi = i + 1 < tb.length ? tb[i + 1] : Infinity; if (xp > lo) p += (Math.min(xp, hi) - lo) * RANKS[i].x; } return Math.round(p); };
-  const rankIcon = (i, size = 18) => { const r = RANKS[i] || RANKS[0]; return `<svg class="rk" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500 21.100 6.750v10.500L12 22.500 2.900 17.250V6.750z" fill="${r.c}"/><path d="M12 1.500 21.100 6.750v10.500L12 22.500z" fill="#000" opacity=".14"/><path d="M12 7.200 16.600 15.300H7.400z" fill="#0b0c0f" opacity=".82"/>${i >= 4 ? '<path d="M12 10.200 14.300 14.100H9.700z" fill="' + r.c + '"/>' : ""}</svg>`; };
+  // rank badges: flat, two tones, one shape family per tier (shields → gem → crown → crest)
+  const RK_SHAPES = (() => {
+    const D = "#0b0c0f";
+    const shield = "M12 1.800 20.200 4.900v6.400c0 5.100-3.400 8.900-8.200 10.900C7.200 20.200 3.800 16.400 3.800 11.300V4.900z";
+    const shieldR = "M12 1.800 20.200 4.900v6.400c0 5.100-3.400 8.900-8.200 10.900z";
+    const chev = (y) => `<path d="M7.600 ${y}l4.400 3.200 4.400-3.200v2.600l-4.400 3.200-4.400-3.200z" fill="${D}"/>`;
+    const base = (c, inner) => `<path d="${shield}" fill="${c}"/><path d="${shieldR}" fill="#000" opacity=".16"/>${inner}`;
+    return [
+      (c) => base(c, `<rect x="8" y="10" width="8" height="2.400" rx=".4" fill="${D}"/>`),
+      (c) => base(c, chev(9)),
+      (c) => base(c, chev(6.800) + chev(11.400)),
+      (c) => base(c, chev(5.400) + chev(9.200) + chev(13)),
+      (c) => `<path d="M12 1.500 21 6v7.200L12 22.500 3 13.200V6z" fill="${c}"/><path d="M12 1.500 21 6v7.200L12 22.500z" fill="#000" opacity=".16"/><path d="M12 6.300l1.300 3.900 3.900 1.300-3.900 1.300-1.300 3.900-1.300-3.900-3.900-1.300 3.900-1.300z" fill="${D}"/>`,
+      (c) => `<path d="M6.200 3.500h11.600L22 9.300 12 21.800 2 9.300z" fill="${c}"/><path d="M12 3.500h5.800L22 9.300 12 21.800z" fill="#000" opacity=".16"/><path d="M2 9.300h20M8.400 3.500 7 9.300l5 12.500 5-12.500-1.400-5.800" fill="none" stroke="${D}" stroke-width="1.100" stroke-linejoin="round"/>`,
+      (c) => `<path d="M2.800 7.200 7.600 11 12 3.800 16.400 11l4.800-3.800-2 11.600H4.800z" fill="${c}"/><path d="M12 3.800 16.400 11l4.800-3.800-2 11.600H12z" fill="#000" opacity=".16"/><rect x="4.800" y="19.600" width="14.400" height="2.200" rx=".5" fill="${c}"/><circle cx="12" cy="14.400" r="1.700" fill="${D}"/>`,
+      (c) => `<path d="M1.500 8.500c2.600.2 4.500 1.500 5.600 3.600-2.700.3-4.600-.8-5.600-3.600zm21 0c-2.600.2-4.500 1.500-5.600 3.600 2.700.3 4.600-.8 5.600-3.600zM2.600 13.200c2.300-.1 4.100.8 5.300 2.600-2.400.6-4.200 0-5.300-2.600zm18.800 0c-2.300-.1-4.100.8-5.300 2.600 2.400.6 4.200 0 5.300-2.600z" fill="${c}" opacity=".85"/><circle cx="12" cy="12" r="6.600" fill="${c}"/><path d="M12 5.400a6.600 6.600 0 0 1 0 13.200z" fill="#000" opacity=".16"/><path d="M12 8.200l1.150 2.400 2.600.35-1.900 1.800.47 2.600L12 14.100l-2.320 1.250.47-2.600-1.900-1.800 2.600-.35z" fill="${D}"/>`,
+    ];
+  })();
+  const rankIcon = (i, size = 18) => { const r = RANKS[i] || RANKS[0]; return `<svg class="rk" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${RK_SHAPES[i] ? RK_SHAPES[i](r.c) : ""}</svg>`; };
   const multOf = (rk, boost) => +(RANKS[rk].x * (1 + (boost || 0) / 100)).toFixed(2);
   const boostOf = (a) => (hubRead && S.hubV2 !== false ? hubRead.boostPct(a).then(Number).catch(() => 0) : Promise.resolve(0));
   const rankTag = (i, size = 14) => `<span class="rk-tag" style="--rk:${RANKS[i].c}">${rankIcon(i, size)}${RANKS[i].n}</span>`;
@@ -1202,7 +1264,8 @@
     const baseXp = (x) => x.marketsCreated * 100 + x.trades * 10 + Number(x.volume / 10n ** 16n) + Number(x.creatorVolume / 10n ** 16n) * 2;
     const top = [...(S.leaders || [])].sort((a, b) => baseXp(b) - baseXp(a)).slice(0, 40);
     const [profs, boosts] = await Promise.all([Promise.all(top.map((x) => hubRead.profileOf(x.addr).catch(() => null))), Promise.all(top.map((x) => boostOf(x.addr)))]);
-    S.lb = top.map((x, i) => ({ addr: x.addr, boost: boosts[i], xp: profs[i] ? Number(profs[i].xp) : baseXp(x), refs: profs[i] ? Number(profs[i].referrals) : 0 })).map((x) => ({ ...x, pts: Math.round(pointsOf(x.xp) * (1 + x.boost / 100)), rank: rankOfXp(x.xp) })).sort((a, b) => b.pts - a.pts);
+    S.lb = top.map((x, i) => ({ addr: x.addr, boost: boosts[i], xp: profs[i] ? Number(profs[i].xp) : baseXp(x), refs: profs[i] ? Number(profs[i].referrals) : 0 })).map((x) => ({ ...x, pts: pointsOf(effXp(x.xp, x.boost)), rank: rankOfXp(effXp(x.xp, x.boost)) })).sort((a, b) => b.pts - a.pts);
+    try { S.vault = await loadVault(S.account); } catch (e) { console.warn("vault", e); S.vault = null; }
     if (!S.account) { S.refs = null; S.series = null; return; }
     // referral history from the contract's events
     try {
@@ -2132,13 +2195,14 @@
   function pageRewards() {
     const tab = S.rwTab, H = S.hub, P = H.profile;
     const tabs = `<div class="rw-tabs">${[["rewards", t("rTabRewards")], ["board", t("rTabBoard")], ["ranks", t("rTabRanks")]].map(([k, l]) => `<button data-act="rwtab" data-v="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>`;
-    const claimAll = LIVE && S.account ? `<button class="btn claim-all" data-act="wcreator" ${S.creatorFees === 0n || S.busy ? "disabled" : ""}>${I.eth} ${t("claimAll")}</button>` : "";
+    const vOk = S.vault && S.vault.pts > 0 && S.vault.rate > 0n && S.vault.bal >= S.vault.rate;
+    const claimAll = LIVE && S.account ? `<button class="btn claim-all" data-act="claimall" ${(S.creatorFees === 0n && !vOk) || S.busy ? "disabled" : ""}>${I.eth} ${t("claimAll")}</button>` : "";
     let body = "";
     if (tab === "ranks") {
       const tb = xpTable();
-      body = `<p class="sub" style="margin:0 0 18px">${t("ranksSub")}</p><div class="rk-grid">${RANKS.map((r, i) => `<div class="card rk-card${P && P.level - 1 === i ? " cur" : ""}" style="--rk:${r.c}">${rankIcon(i, 54)}<b>${r.n}</b><span class="num">${t("fromXp", { xp: tb[i].toLocaleString("en-US") })}</span><em class="num">${r.x}X</em></div>`).join("")}</div>`;
+      body = `<p class="sub" style="margin:0 0 18px">${t("ranksSub")}</p><div class="rk-grid">${RANKS.map((r, i) => `<div class="card rk-card${P && rankOfXp(effXp(P.xp, P.boost)) === i ? " cur" : ""}" style="--rk:${r.c}">${rankIcon(i, 54)}<b>${r.n}</b><span class="num">${t("fromXp", { xp: tb[i].toLocaleString("en-US") })}</span><em class="num">${r.x}X</em></div>`).join("")}</div>`;
     } else if (tab === "board") {
-      const rows = (S.lb || []).map((x, i) => `<tr${same(x.addr, S.account) ? ' class="cur"' : ""}><td class="num dim">${i + 1}</td><td><span class="lb-who">${avatar(x.addr, 24)}${addrLink(x.addr)}</span></td><td>${rankTag(x.rank)}</td><td class="r num">${multOf(x.rank, x.boost)}X</td><td class="r num">${x.refs}</td><td class="r num"><b>${x.pts.toLocaleString("en-US")}</b></td></tr>`).join("");
+      const rows = (S.lb || []).map((x, i) => `<tr${same(x.addr, S.account) ? ' class="cur"' : ""}><td class="num dim">${i + 1}</td><td><span class="lb-who">${avatar(x.addr, 24)}${addrLink(x.addr)}</span></td><td>${rankTag(x.rank)}</td><td class="r num">${RANKS[x.rank].x}X</td><td class="r num">${x.refs}</td><td class="r num"><b>${x.pts.toLocaleString("en-US")}</b></td></tr>`).join("");
       body = `<p class="sub" style="margin:0 0 18px">${t("lbSub")}</p>${!H.on ? `<p class="soft">${t("rwOff")}</p>` : S.lb == null ? '<div class="skel"></div>' : rows ? `<div class="card scroll-x"><table class="tb lb"><thead><tr><th>#</th><th>${t("account")}</th><th>${t("refRank")}</th><th class="r">${t("multiplier")}</th><th class="r">${t("rwRefStats")}</th><th class="r">${t("pointsLbl")}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}`;
     } else if (!LIVE || !H.on) {
       body = `<div class="empty"><b>${t("rwTitle")}</b>${t("rwOff")}</div>`;
@@ -2147,11 +2211,11 @@
     } else if (!S.account) {
       body = `<div class="empty"><b>${t("rwTitle")}</b>${t("connectToSee")}<br><button class="btn primary" data-act="connect">${t("connectWallet")}</button></div>`;
     } else {
-      const xp = P ? P.xp : 0, rk = rankOfXp(xp), R = RANKS[rk], tb = xpTable(), next = rk + 1 < RANKS.length ? rk + 1 : null;
+      const boost = P ? P.boost || 0 : 0, xp = effXp(P ? P.xp : 0, boost), rk = rankOfXp(xp), R = RANKS[rk], tb = xpTable(), next = rk + 1 < RANKS.length ? rk + 1 : null;
       const prog = next == null ? 100 : Math.min(100, ((xp - tb[rk]) / (tb[next] - tb[rk])) * 100);
       const rec = S.rec || { marketsCreated: 0, creatorVolume: 0n, creatorEarned: 0n };
-      const link = P && P.name ? location.origin + location.pathname + "?ref=" + P.name : "";
-      const boost = P ? P.boost || 0 : 0, pts = Math.round(pointsOf(xp) * (1 + boost / 100));
+      const link = P && P.name ? refLink(P.name) : "";
+      const pts = pointsOf(xp), V = S.vault;
       const qs = [];
       const step = (v, s) => (Math.floor(v / s) + 1) * s;
       qs.push(ring(rec.marketsCreated, step(rec.marketsCreated, 3), t("q1", { n: String(step(rec.marketsCreated, 3) - rec.marketsCreated) }), "+" + (step(rec.marketsCreated, 3) - rec.marketsCreated) * 100));
@@ -2165,7 +2229,7 @@
         <div class="rx-head">
           <div class="rx-ava"><button class="pm-pfp big" data-act="pfpedit" title="Change profile picture">${avatar(S.account, 84)}<i>${PFP_IC}</i></button><span class="rx-rk">${rankIcon(rk, 30)}</span></div>
           <b class="rx-name">${P && P.name ? esc("@" + P.name) : short(S.account)}</b>
-          <h2 class="rx-mult">${t("rxRewards", { x: String(multOf(rk, boost)) })}</h2>
+          <h2 class="rx-mult">${t("rxRewards", { x: String(R.x) })}</h2>
           <p class="rx-sub">${rankTag(rk, 13)}<span class="dot">·</span>${I.user}<span class="num">${refs}</span> ${t("rwRefStats").toLowerCase()}</p>
         </div>
         <div class="rx-row">
@@ -2178,9 +2242,13 @@
         <div class="rx-cards">
           <div class="card rx-card"><header>${I.chart} ${t("chartTitle")}</header>${earnChart()}</div>
           <div class="card rx-card rx-claim"><header>${I.eth} ${t("claimTitle")}</header>
-            <div class="rx-pills"><span class="rx-pill">${I.eth}<b class="num">+${fmtEth(S.creatorFees, 5)}</b></span><span class="rx-pill">${I.pts}<b class="num">${pts.toLocaleString("en-US")}</b></span></div>
-            <p class="hint" style="text-align:center">${t("claimNote")}</p>
-            <button class="btn primary block" data-act="wcreator" ${S.creatorFees === 0n || S.busy ? "disabled" : ""}>${t("claimBtn")}</button></div>
+            <div class="rx-cl">
+              <div class="rx-cl-row"><span class="rx-pill">${I.pts}<b class="num">${(V ? V.pts : pts).toLocaleString("en-US")}</b></span><div><b>XP rewards</b><em>${V ? (V.rate > 0n ? `${V.pts.toLocaleString("en-US")} new points · ${fmtEth(V.amt, 6)} ETH${V.amt > V.bal ? ` (vault holds ${fmtEth(V.bal, 5)})` : ""}` : "Paused by the admin") : "XP rewards open soon"}</em></div>
+                <button class="btn primary sm" data-act="vclaim" ${!V || V.pts === 0 || V.rate === 0n || V.bal < V.rate || S.busy ? "disabled" : ""}>Claim XP</button></div>
+              <div class="rx-cl-row"><span class="rx-pill">${I.eth}<b class="num">+${fmtEth(S.creatorFees, 5)}</b></span><div><b>Creator fees</b><em>1% of every trade on your questions</em></div>
+                <button class="btn sm" data-act="wcreator" ${S.creatorFees === 0n || S.busy ? "disabled" : ""}>${t("claimBtn")}</button></div>
+            </div>
+            <p class="hint" style="text-align:center">Points follow your rank: higher ranks earn more points per XP.${V && V.rate > 0n ? ` 1,000 points = ${fmtEth(V.rate * 1000n, 5)} ETH.` : ""}</p></div>
           <div class="card rx-card"><header>${I.spark} ${t("questsTitle")}</header><div class="quests">${qs.join("")}</div></div>
         </div>
         <h2 class="h" style="margin-top:28px">${t("activity2")}</h2>
@@ -2547,6 +2615,12 @@
     expire(el) { return act("resolve", () => api.send("resolveExpired", [Number(el.dataset.id)]), t("okResolve")); },
     claim(el) { return act("claim", () => api.send("claim", [Number(el.dataset.id)]), t("okClaim")); },
     wcreator() { return act("w", () => api.send("withdrawCreatorFees", []), t("okWithdraw")); },
+    async vclaim() { const r = await act("vclaim", () => vaultSend("claim", []), "XP rewards claimed"); S.rwAt = 0; warmRewards(true).then(render); return r; },
+    async claimall() {
+      const vOk = S.vault && S.vault.pts > 0 && S.vault.rate > 0n && S.vault.bal >= S.vault.rate;
+      if (vOk) await actions.vclaim();
+      if (S.creatorFees > 0n) await actions.wcreator();
+    },
     wproto() { return act("w", () => api.send("withdrawProtocolFees", [S.account]), t("okWithdraw")); },
     reload() { location.href = location.pathname + location.search + "#/markets"; location.reload(); },
     // deploy page
@@ -2674,7 +2748,7 @@
     async pmcopy() { try { await navigator.clipboard.writeText(S.account); } catch {} toast(t("copied") + " · " + short(S.account)); },
     async pminvite() {
       const P = S.hub.profile;
-      if (P && P.name) { const link = location.origin + location.pathname + "?ref=" + P.name; try { await navigator.clipboard.writeText(link); } catch {} toast(t("copied") + " · " + link); }
+      if (P && P.name) { const link = refLink(P.name); try { await navigator.clipboard.writeText(link); } catch {} toast(t("copied") + " · " + link); }
       else { toast("Pick a username on the Rewards page to get your invite link"); location.hash = "#/rewards"; }
       S.ui.menu = false; renderBar(route());
     },
@@ -2725,6 +2799,33 @@
     let job;
     if (k === "name") { if (!/^[a-z0-9_]{3,16}$/.test(v)) return toast("Username: 3 to 16 characters, a-z, 0-9 or _", "", true); job = adminTx("name", "adminSetName", [AD.sel, v]); }
     else if (k === "xp") { const n = parseInt(v, 10); if (!(n > 0)) return toast("Enter a number of XP", "", true); job = adminTx("xp", "addXp", [AD.sel, n]); }
+    else if (k === "vdeploy" || k === "vrate") {
+      const w = parseAmount(v); if (w == null) return toast("Enter an amount in ETH", "", true);
+      const perPoint = w / 1000n;
+      if (k === "vrate") job = vaultAdmin("setRate", [perPoint]);
+      else job = (async () => {
+        AD.busy = "vault"; render();
+        try {
+          const signer = await Wallet.signer();
+          const tx = await sendTx(signer, await new ethers.ContractFactory(V_ABI, V_BYTECODE, signer).getDeployTransaction(HUB, perPoint));
+          toast(t("sent"), txUrl(tx.hash));
+          const rc = await tx.wait();
+          if (!rc || !rc.contractAddress || rc.status === 0) throw new Error("The deployment transaction failed on-chain.");
+          AD.vNew = rc.contractAddress; LS.set("quorum.vault." + CHAIN_ID, rc.contractAddress);
+        } finally { AD.busy = ""; render(); }
+      })();
+    }
+    else if (k === "vfund") { const w = parseAmount(v); if (!w) return toast("Enter an amount in ETH", "", true); job = vaultAdmin("fund", [], w); }
+    else if (k === "vwithdraw") { const w = parseAmount(v); if (!w) return toast("Enter an amount in ETH", "", true); job = vaultAdmin("withdraw", [w]); }
+    else if (k === "rank") {
+      const x = (AD.list || []).find((y) => same(y.addr, AD.sel)); if (!x) return;
+      const target = xpTable()[Number(v)], base = x.xp - x.bonus;
+      // base XP needed so that base × boost reaches the rank's threshold
+      const need = Math.ceil((target * 100) / (100 + (x.boost || 0)));
+      const bonus = Math.max(0, need - base);
+      if (Number(v) < x.rank && need < base) return toast(`Their own activity already puts them above ${RANKS[Number(v)].n}. Lower the boost instead.`, "", true);
+      job = adminTx("rank", "setBonusXp", [AD.sel, bonus]);
+    }
     else if (k === "boost") { const n = parseInt(v || "0", 10); if (!(n >= 0 && n <= 1000)) return toast("Boost: 0 to 1000 %", "", true); job = adminTx("boost", "setBoost", [AD.sel, n]); }
     if (job) job.catch((e) => { if (errText(e) !== t("rejected")) toast(errText(e), "", true); });
   });
