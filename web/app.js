@@ -418,6 +418,11 @@
         const from = Math.max(0, count - 100);
         return (await read.getTakes(id, from, 100)).map((x) => ({ author: x.author, time: Number(x.time), isYes: x.isYes, eth: x.eth, text: x.text }));
       },
+      async loadAddrs(from, to) {
+        const pages = [];
+        for (let o = from; o < to; o += 500) pages.push(read.getAccounts(o, Math.min(500, to - o)).then((r) => r[0]));
+        return (await Promise.all(pages)).flat();
+      },
       async loadLeaders(count) {
         const pages = [];
         for (let o = 0; o < count; o += 200) pages.push(read.getAccounts(o, 200));
@@ -490,7 +495,7 @@
     feed: [], heat: new Map(), // marketId -> ETH traded in the last 24h
     trades: {}, takes: {}, leaders: null, homeTakes: [],
     hub: { on: !!HUB, paid: new Map(), profile: null, table: null, count: 0 },
-    names: new Map(), usd: 0, active: 0, net: { ok: null, gas: null, block: 0 },
+    names: new Map(), usd: 0, active: 0, ids: new Map(), idsN: 0, rwAt: 0, rwBusy: null, net: { ok: null, gas: null, block: 0 },
     rw: { name: "", err: "", edit: false }, rwTab: "rewards", refs: null, series: null, lb: null,
     ui: { f: { traders: "", vol: "", stake: "" }, rw: 50, cat: "all", q: "", sort: "featured", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
     busy: null,
@@ -530,16 +535,19 @@
   const usdOf = (wei) => (S.usd ? Math.round(Number(ethers.formatEther(wei)) * S.usd).toLocaleString("en-US") : "");
   const boostRank = (m) => { if (paidUntilOf(m)) return 0; const i = S.markets.filter((x) => statusOf(x) === "open" && !paidUntilOf(x)).sort(byStake).findIndex((x) => x.id === m.id); return i >= 0 && i < 3 ? i + 1 : 0; };
 
-  async function loadRouteData() {
+  async function loadRouteData(force = true) {
     const r = route();
     if (r.name === "market") {
       const m = marketById(r.id);
       if (m) [S.trades[m.id], S.takes[m.id]] = await Promise.all([api.loadTrades(m.id, m.tradeCount), api.loadTakes(m.id, m.takeCount)]);
       if (m && hubRead) await Hub.names([m.creator, ...(S.trades[m.id] || []).slice(-30).map((x) => x.trader), ...(S.takes[m.id] || []).map((x) => x.author)]);
+    } else if (r.name === "rewards" && hubRead) {
+      await warmRewards(false);
     } else if (r.name === "leaders" || r.name === "rewards") {
+      if (!force && Date.now() - (S.ldAt || 0) < 60000) return;
       S.leaders = await api.loadLeaders(S.info.accountCount);
       if (hubRead) await Hub.names(S.leaders.map((x) => x.addr));
-      if (r.name === "rewards" && hubRead) await loadRewardsData();
+      S.ldAt = Date.now();
     } else if (r.name === "home") {
       const ms = S.markets.filter((m) => m.takeCount > 0).sort((a, b) => b.lastTradeAt - a.lastTradeAt).slice(0, 8);
       const lists = await Promise.all(ms.map((m) => api.loadTakes(m.id, m.takeCount).then((xs) => xs.slice(-3).map((x) => ({ ...x, marketId: m.id })))));
@@ -557,13 +565,16 @@
     // referral history from the contract's events
     try {
       const c = new ethers.Contract(HUB, HUB_ABI, netProvider);
-      const logs = await c.queryFilter(c.filters.ReferrerSet(null, S.account), 0, "latest");
-      const rows = await Promise.all(logs.slice(-50).map(async (l) => {
-        const who = l.args[0], [b, p] = await Promise.all([netProvider.getBlock(l.blockNumber), hubRead.profileOf(who)]);
-        return { addr: who, time: b ? b.timestamp : 0, xp: Number(p.xp) };
-      }));
-      await Hub.names(rows.map((x) => x.addr));
-      S.refs = { ok: true, rows: rows.reverse() };
+      const ck = "callit.refs." + HUB.toLowerCase() + "." + S.account.toLowerCase();
+      let cache = { block: -1, rows: [] }; try { cache = JSON.parse(LS.get(ck)) || cache; } catch {}
+      const head = await netProvider.getBlockNumber();
+      const logs = await c.queryFilter(c.filters.ReferrerSet(null, S.account), cache.block + 1, head);
+      const fresh = await Promise.all(logs.map(async (l) => { const b = await netProvider.getBlock(l.blockNumber); return { addr: l.args[0], time: b ? b.timestamp : 0 }; }));
+      const all = [...fresh.reverse(), ...cache.rows].slice(0, 50);
+      LS.set(ck, JSON.stringify({ block: head, rows: all }));
+      const xps = await Promise.all(all.map((x) => hubRead.profileOf(x.addr).then((p) => Number(p.xp)).catch(() => 0)));
+      await Hub.names(all.map((x) => x.addr));
+      S.refs = { ok: true, rows: all.map((x, i) => ({ ...x, xp: xps[i] })) };
     } catch (e) { console.error(e); S.refs = { ok: false, rows: [] }; }
     // creator earnings over the last 14 days, from trades on your markets
     try {
@@ -595,17 +606,43 @@
       for (const f of feed) if (f.time >= cutoff) heat.set(f.marketId, (heat.get(f.marketId) || 0n) + f.eth);
       S.heat = heat;
       S.active = activeCount(feed);
+      loadIds();
       if (S.account) {
         const a = await api.loadAccount(S.account, markets.length);
         S.eth = a.eth; S.creatorFees = a.creatorFees; S.positions = a.positions; S.rec = a.rec;
       }
       if (hubRead) { try { Object.assign(S.hub, await Hub.load(S.account)); if (S.hub.profile && !S.rw.name) S.rw.name = S.hub.profile.name; } catch (e) { console.error(e); } }
-      await loadRouteData();
+      await loadRouteData(false);
     } catch (e) {
       console.error(e);
       S.loadError = true;
     }
     render();
+    if (!refresh._pre && S.loaded && hubRead) { refresh._pre = 1; setTimeout(() => warmRewards(), 1500); }
+  }
+  // account ID = the order in which the wallet first traded or opened a market on the contract (permanent, on-chain)
+  async function loadIds() {
+    const n = S.info.accountCount || 0;
+    if (n <= S.idsN || loadIds._busy) return;
+    loadIds._busy = true;
+    try {
+      const from = S.idsN, addrs = await api.loadAddrs(from, n);
+      addrs.forEach((a, i) => S.ids.set(a.toLowerCase(), from + i + 1));
+      S.idsN = from + addrs.length;
+      renderBar(route());
+    } catch (e) { console.error(e); } finally { loadIds._busy = false; }
+  }
+  // rewards data is fetched in the background before you open the page, then refreshed at most once a minute
+  function warmRewards(force) {
+    if (!hubRead || !S.loaded) return Promise.resolve();
+    if (S.rwBusy) return S.rwBusy;
+    if (!force && Date.now() - S.rwAt < 60000 && S.rwFor === (S.account || "")) return Promise.resolve();
+    S.rwBusy = (async () => {
+      S.leaders = await api.loadLeaders(S.info.accountCount);
+      await Promise.all([Hub.names(S.leaders.map((x) => x.addr)), loadRewardsData()]);
+      S.rwAt = Date.now(); S.rwFor = S.account || "";
+    })().catch((e) => console.error(e)).finally(() => { S.rwBusy = null; });
+    return S.rwBusy;
   }
 
   function errText(e) {
@@ -773,6 +810,8 @@
   };
   const notifSeen = () => Number(LS.get("callit.seen." + (S.account || "").toLowerCase()) || 0);
   const notifNew = () => notifList().filter((f) => f.time > notifSeen()).length;
+  const idOf = (a) => (a ? S.ids.get(a.toLowerCase()) : 0);
+  const idTag = (a) => { const n = idOf(a); return n ? `<span class="idtag num" title="Account ID">#${n}</span>` : ""; };
   function profileMenu() {
     const open = S.ui.menu, P = S.hub.profile, nm = P && P.name ? "@" + P.name : short(S.account), n = notifNew();
     const bugHref = SOCIAL.discord || SOCIAL.x || "";
@@ -785,7 +824,7 @@
     return `<div class="pm${open ? " open" : ""}">
       <button class="pm-btn" data-act="pmenu" aria-haspopup="true" aria-expanded="${open ? "true" : "false"}">${avatar(S.account, 30)}${n ? `<i class="pm-dot num">${n > 99 ? "99+" : n}</i>` : ""}</button>
       ${open ? `<div class="pm-pop" role="menu">
-        <div class="pm-head">${avatar(S.account, 38)}<div><b>${esc(nm)}</b><span class="num">${I.eth} ${fmtEth(S.eth, 4)} ETH</span></div><button class="pm-copy" data-act="pmcopy" title="${t("copy")}">${I.copy}</button></div>
+        <div class="pm-head">${avatar(S.account, 38)}<div><b>${esc(nm)}</b><span class="pm-id num" title="Your ID is your place in line: it is given on your first bet or question">${idOf(S.account) ? `ID #${idOf(S.account)}` : "No ID yet"}</span><span class="num">${I.eth} ${fmtEth(S.eth, 4)} ETH</span></div><button class="pm-copy" data-act="pmcopy" title="${t("copy")}">${I.copy}</button></div>
         <ul>
           ${item("acct", "Account and Rewards", `href="#/rewards" data-act="pmclose"`)}
           ${item("bets", "My Bets", `href="#/portfolio" data-act="pmclose"`)}
@@ -1392,8 +1431,8 @@
     else {
       const traders = all.filter((x) => x.trades > 0).sort(big("volume")).slice(0, 25);
       const creators = all.filter((x) => x.marketsCreated > 0).sort(big("creatorVolume")).slice(0, 25);
-      const tr = traders.map((x, i) => `<tr><td class="dim num">${i + 1}</td><td>${addrLink(x.addr)}${me(x.addr)}</td><td class="r num">${x.trades}</td><td class="r num">${fmtEth(x.volume, 3)} ETH</td></tr>`).join("");
-      const cr = creators.map((x, i) => `<tr><td class="dim num">${i + 1}</td><td>${addrLink(x.addr)}${me(x.addr)}</td><td class="r num">${x.marketsCreated}</td><td class="r num">${fmtEth(x.creatorVolume, 3)} ETH</td><td class="r num">${fmtEth(x.creatorEarned, 4)} ETH</td></tr>`).join("");
+      const tr = traders.map((x, i) => `<tr><td class="dim num">${i + 1}</td><td>${addrLink(x.addr)}${idTag(x.addr)}${me(x.addr)}</td><td class="r num">${x.trades}</td><td class="r num">${fmtEth(x.volume, 3)} ETH</td></tr>`).join("");
+      const cr = creators.map((x, i) => `<tr><td class="dim num">${i + 1}</td><td>${addrLink(x.addr)}${idTag(x.addr)}${me(x.addr)}</td><td class="r num">${x.marketsCreated}</td><td class="r num">${fmtEth(x.creatorVolume, 3)} ETH</td><td class="r num">${fmtEth(x.creatorEarned, 4)} ETH</td></tr>`).join("");
       body = `<div class="two-col">
         <div class="card pad"><h2 class="h">${t("topTraders")}</h2>${tr ? `<div class="scroll-x"><table class="tb"><thead><tr><th>#</th><th>${t("account")}</th><th class="r">${t("trades")}</th><th class="r">${t("volume")}</th></tr></thead><tbody>${tr}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}</div>
         <div class="card pad"><h2 class="h">${t("topCreators")}</h2>${cr ? `<div class="scroll-x"><table class="tb"><thead><tr><th>#</th><th>${t("account")}</th><th class="r">${t("marketsN")}</th><th class="r">${t("volOnMarkets")}</th><th class="r">${t("earned")}</th></tr></thead><tbody>${cr}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}</div>
@@ -1487,7 +1526,7 @@
       const tb = xpTable();
       body = `<p class="sub" style="margin:0 0 18px">${t("ranksSub")}</p><div class="rk-grid">${RANKS.map((r, i) => `<div class="card rk-card${P && P.level - 1 === i ? " cur" : ""}" style="--rk:${r.c}">${rankIcon(i, 54)}<b>${r.n}</b><span class="num">${t("fromXp", { xp: tb[i].toLocaleString("en-US") })}</span><em class="num">${r.x}X</em></div>`).join("")}</div>`;
     } else if (tab === "board") {
-      const rows = (S.lb || []).map((x, i) => `<tr${same(x.addr, S.account) ? ' class="cur"' : ""}><td class="num dim">${i + 1}</td><td><span class="lb-who">${avatar(x.addr, 24)}${addrLink(x.addr)}</span></td><td>${rankTag(x.rank)}</td><td class="r num">${RANKS[x.rank].x}X</td><td class="r num">${x.refs}</td><td class="r num"><b>${x.pts.toLocaleString("en-US")}</b></td></tr>`).join("");
+      const rows = (S.lb || []).map((x, i) => `<tr${same(x.addr, S.account) ? ' class="cur"' : ""}><td class="num dim">${i + 1}</td><td><span class="lb-who">${avatar(x.addr, 24)}${addrLink(x.addr)}${idTag(x.addr)}</span></td><td>${rankTag(x.rank)}</td><td class="r num">${RANKS[x.rank].x}X</td><td class="r num">${x.refs}</td><td class="r num"><b>${x.pts.toLocaleString("en-US")}</b></td></tr>`).join("");
       body = `<p class="sub" style="margin:0 0 18px">${t("lbSub")}</p>${!H.on ? `<p class="soft">${t("rwOff")}</p>` : S.lb == null ? '<div class="skel"></div>' : rows ? `<div class="card scroll-x"><table class="tb lb"><thead><tr><th>#</th><th>${t("account")}</th><th>${t("refRank")}</th><th class="r">${t("multiplier")}</th><th class="r">${t("rwRefStats")}</th><th class="r">${t("pointsLbl")}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}`;
     } else if (!LIVE || !H.on) {
       body = `<div class="empty"><b>${t("rwTitle")}</b>${t("rwOff")}</div>`;
@@ -1511,7 +1550,7 @@
       body = `
         <div class="rx-head">
           <div class="rx-ava">${avatar(S.account, 84)}<span class="rx-rk">${rankIcon(rk, 30)}</span></div>
-          <b class="rx-name">${P && P.name ? esc("@" + P.name) : short(S.account)}</b>
+          <b class="rx-name">${P && P.name ? esc("@" + P.name) : short(S.account)}${idTag(S.account)}</b>
           <h2 class="rx-mult">${t("rxRewards", { x: String(R.x) })}</h2>
           <p class="rx-sub">${rankTag(rk, 13)}<span class="dot">·</span>${I.user}<span class="num">${refs}</span> ${t("rwRefStats").toLowerCase()}</p>
         </div>
@@ -1589,7 +1628,8 @@
     const seen = new Set();
     let io = null, counted = false, page = "";
     // pointer + scroll drive a few CSS variables, smoothed in one rAF loop
-    const target = { mx: 0, my: 0 }, cur = { mx: 0, my: 0, sp: -1 };
+    const target = { mx: 0, my: 0 }, cur = { mx: 0, my: 0, sp: -1 }, last = {};
+    const put = (k, v) => { if (last[k] !== v) { last[k] = v; root.setProperty(k, v); } };
     function frame() {
       cur.mx += (target.mx - cur.mx) * 0.06;
       cur.my += (target.my - cur.my) * 0.06;
@@ -1598,14 +1638,14 @@
       const sp = Math.min(1, Math.max(0, scrollY / (h * 0.9)));
       cur.sp += (sp - cur.sp) * 0.18;
       const doc = document.documentElement.scrollHeight - innerHeight;
-      root.setProperty("--mx", cur.mx.toFixed(4));
-      root.setProperty("--my", cur.my.toFixed(4));
-      root.setProperty("--sp", cur.sp.toFixed(4));
-      root.setProperty("--tilt", (63 - cur.my * 7 + cur.sp * 16).toFixed(3) + "deg");
-      root.setProperty("--yaw", (cur.mx * 9).toFixed(3) + "deg");
-      root.setProperty("--spin", (cur.sp * 70).toFixed(3) + "deg");
-      root.setProperty("--page", doc > 0 ? Math.min(1, scrollY / doc).toFixed(4) : "0");
-      scrollLinked();
+      if (hero) {
+        put("--mx", cur.mx.toFixed(3)); put("--my", cur.my.toFixed(3)); put("--sp", cur.sp.toFixed(3));
+        put("--tilt", (63 - cur.my * 7 + cur.sp * 16).toFixed(2) + "deg");
+        put("--yaw", (cur.mx * 9).toFixed(2) + "deg");
+        put("--spin", (cur.sp * 70).toFixed(2) + "deg");
+      }
+      put("--page", doc > 0 ? Math.min(1, scrollY / doc).toFixed(3) : "0");
+      if (linked.length || story) scrollLinked();
       requestAnimationFrame(frame);
     }
     if (!reduced) {
@@ -1841,8 +1881,9 @@
     }
     render();
     if (changed && LIVE && S.loaded && (r.name === "market" || r.name === "leaders" || r.name === "rewards" || r.name === "home")) {
-      try { await loadRouteData(); } catch (e) { console.error(e); }
-      render();
+      const before = S.rwAt;
+      try { await loadRouteData(r.name !== "rewards"); } catch (e) { console.error(e); }
+      if (route().name === r.name && (r.name !== "rewards" || S.rwAt !== before)) render();
     }
   }
 
