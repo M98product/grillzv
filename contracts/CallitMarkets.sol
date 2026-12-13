@@ -115,6 +115,9 @@ contract CallitMarkets {
 
     mapping(address => uint256) public creatorFees;
     uint256 public protocolFees;
+    address public rewardsVault; // receives a share of the protocol fee on every trade (XP rewards)
+    uint16 public rewardsShareBps = 2000; // 20% of the protocol fee
+    uint256 public rewardsPaid;
     uint256 public totalVolume;
 
     mapping(uint256 => Take[]) private _takes;
@@ -145,6 +148,7 @@ contract CallitMarkets {
     event CreatorFeesWithdrawn(address indexed creator, uint256 amount);
     event ProtocolFeesWithdrawn(address indexed to, uint256 amount);
     event FeesUpdated(uint16 creatorFeeBps, uint16 protocolFeeBps);
+    event RewardsSet(address indexed vault, uint16 shareBps);
     event MinLiquidityUpdated(uint256 minLiquidity);
     event OwnershipTransferStarted(address indexed from, address indexed to);
     event OwnershipTransferred(address indexed from, address indexed to);
@@ -411,6 +415,14 @@ contract CallitMarkets {
     // ───────────────────────────── admin ─────────────────────────────
 
     /// @notice Applies to markets created afterwards; existing markets keep their fees.
+    /// @notice Where the rewards share of the protocol fee goes, and how big it is (0 to 100% of the protocol fee).
+    function setRewards(address vault, uint16 shareBps) external onlyOwner {
+        if (shareBps > 10_000) revert BadParams();
+        rewardsVault = vault;
+        rewardsShareBps = shareBps;
+        emit RewardsSet(vault, shareBps);
+    }
+
     function setFees(uint16 creatorBps, uint16 protocolBps) external onlyOwner {
         if (creatorBps > MAX_FEE_BPS || protocolBps > MAX_FEE_BPS) revert BadParams();
         creatorFeeBps = creatorBps;
@@ -649,7 +661,15 @@ contract CallitMarkets {
         if (fee > 0 && totalBps > 0) {
             uint256 toCreator = (fee * m.creatorFeeBps) / totalBps;
             creatorFees[m.creator] += toCreator;
-            protocolFees += fee - toCreator;
+            uint256 toProtocol = fee - toCreator;
+            uint256 toRewards = rewardsVault == address(0) ? 0 : (toProtocol * rewardsShareBps) / 10_000;
+            if (toRewards > 0) {
+                // paid straight to the rewards vault; if that ever fails the amount stays with the protocol
+                (bool ok,) = payable(rewardsVault).call{value: toRewards, gas: 40_000}("");
+                if (ok) rewardsPaid += toRewards;
+                else toRewards = 0;
+            }
+            protocolFees += toProtocol - toRewards;
             _account(m.creator).creatorEarned += uint128(toCreator);
         }
         m.volume += uint128(eth);

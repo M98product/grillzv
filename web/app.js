@@ -624,6 +624,7 @@
     if (!force && AD.list && Date.now() - AD.at < 30000) return;
     if (hubRead) { try { AD.owner = await hubRead.owner(); AD.v2 = true; } catch { AD.v2 = false; AD.owner = null; } S.hubV2 = AD.v2; }
     try { AD.vault = await loadVault(null); } catch { AD.vault = null; }
+    try { const m = new ethers.Contract(ADDRESS, ABI, netProvider); const [vault, share, paid] = await Promise.all([m.rewardsVault(), m.rewardsShareBps(), m.rewardsPaid()]); AD.auto = { v2: true, vault, share: Number(share), paid }; } catch { AD.auto = { v2: false }; }
     if (HUB_OLD && AD.oldCount == null) { try { AD.oldCount = Number(await new ethers.Contract(HUB_OLD, HUB_ABI, netProvider).profileCount()); } catch { AD.oldCount = 0; } }
     const n = S.info.accountCount || 0;
     const [addrs, stats] = n ? await Promise.all([api.loadAddrs(0, n), api.loadLeaders(n)]) : [[], []];
@@ -669,6 +670,36 @@
     return `<div class="ad-card${a ? "" : " warn"}"><h3>Profile pictures</h3>
       ${a ? `<p>Contract deployed. Put this address in <code>avatars</code> in config.js (or send it to me) so everyone sees the photos. On this browser they already work.</p><code class="addr">${esc(a)}</code><button class="btn primary sm" data-act="copyv" data-v="${esc(a)}">${t("copy")}</button>`
         : `<p>Photos are stored on-chain in a small contract. Deploy it once (you pay the network fee, then each user pays for their own photo).</p><button class="btn primary sm" data-act="avdeploy" ${AD.busy ? "disabled" : ""}>${AD.busy === "av" ? "Deploying…" : "Turn on profile pictures"}</button>`}</div>`;
+  }
+  const UP = (() => { try { return JSON.parse(LS.get("quorum.up")) || {}; } catch { return {}; } })();
+  function adminAutoHtml() {
+    if (!isOwner() && !UP.markets) return "";
+    if (AD.auto && AD.auto.v2) {
+      const a = AD.auto;
+      return `<div class="ad-card"><h3>Automatic XP rewards</h3><p>${a.vault && a.vault !== ethers.ZeroAddress ? `On every trade, <b>${a.share / 100}%</b> of the protocol fee goes straight to the XP rewards vault. Paid so far: <b class="num">${fmtEth(a.paid, 5)} ETH</b>.` : "No vault is linked yet."}</p>
+        <form class="ad-f" data-adf="autoshare"><label>Share of your fees that goes to XP rewards (%)</label><div><input name="v" class="num" inputmode="numeric" value="${a.share / 100}" ${AD.busy ? "disabled" : ""}><button class="btn primary sm" ${AD.busy || !VAULT ? "disabled" : ""}>Save</button></div></form></div>`;
+    }
+    if (UP.done) return `<div class="ad-card"><h3>Upgrade done</h3><p>Send me these three addresses (or put them in config.js: <code>contracts</code>, <code>hub</code>, <code>vault</code>). Until then the site still uses the old contracts.</p>
+      <code class="addr">Markets: ${esc(UP.markets)}\nRewards: ${esc(UP.hub)}\nVault: ${esc(UP.vault)}</code><button class="btn primary sm" data-act="copyv" data-v="Markets: ${esc(UP.markets)} Rewards: ${esc(UP.hub)} Vault: ${esc(UP.vault)}">Copy all</button></div>`;
+    const step = UP.vault ? 3 : UP.hub ? 2 : UP.markets ? 1 : 0;
+    return `<div class="ad-card warn"><h3>Make XP rewards automatic</h3>
+      <p>Publishes a new version of the contracts where a share of your 1% goes to the XP rewards vault by itself on every trade, with no click from you. 4 transactions, you only pay the network fee. Nobody has traded yet, so nothing is lost; you will set your username again afterwards.</p>
+      <form class="ad-f" data-adf="upgrade"><label>Share of your fees for XP rewards (%)</label><div><input name="v" class="num" inputmode="numeric" value="20" ${AD.busy ? "disabled" : ""}><button class="btn primary sm" ${AD.busy ? "disabled" : ""}>${AD.busy === "up" ? `Step ${AD.upStep || step + 1} of 4…` : step ? `Continue (step ${step + 1} of 4)` : "Upgrade"}</button></div></form></div>`;
+  }
+  async function runUpgrade(pct) {
+    const save = () => LS.set("quorum.up", JSON.stringify(UP));
+    const signer = await Wallet.signer();
+    const dep = async (abi, code, args) => { const tx = await sendTx(signer, await new ethers.ContractFactory(abi, code, signer).getDeployTransaction(...args)); toast(t("sent"), txUrl(tx.hash)); const rc = await tx.wait(); if (!rc || !rc.contractAddress || rc.status === 0) throw new Error("A deployment failed on-chain."); return rc.contractAddress; };
+    AD.busy = "up";
+    try {
+      if (!UP.markets) { AD.upStep = 1; render(); UP.markets = await dep(ABI, BYTECODE, [[], [], [], []]); save(); }
+      if (!UP.hub) { AD.upStep = 2; render(); UP.hub = await dep(HUB_ABI, HUB_BYTECODE, [UP.markets]); save(); }
+      if (!UP.vault) { AD.upStep = 3; render(); UP.vault = await dep(V_ABI, V_BYTECODE, [UP.hub, AD.vault ? AD.vault.rate : 10n ** 12n]); save(); }
+      AD.upStep = 4; render();
+      const m = new ethers.Contract(UP.markets, ABI, signer);
+      const tx = await sendTx(signer, await m.setRewards.populateTransaction(UP.vault, pct * 100)); toast(t("sent"), txUrl(tx.hash)); await tx.wait();
+      UP.done = true; save(); toast("Upgrade complete");
+    } finally { AD.busy = ""; AD.upStep = 0; render(); }
   }
   function adminVaultHtml() {
     if (!S.hub.on || AD.v2 === false) return "";
@@ -759,7 +790,7 @@
         <header class="wl-bar"><h2>People <span class="num dim">${AD.list ? AD.list.length : "…"}</span></h2><span class="sp"></span>
           <label class="col-search wl-search">${I.search}<input id="ad-q" data-adq="1" placeholder="Name, address or ID" value="${esc(AD.q)}" autocomplete="off"></label>
           <button class="btn sm" data-act="adreload">${AD.list ? "Refresh" : "Loading…"}</button></header>
-        ${adminSetupHtml()}${adminAvatarsHtml()}${adminVaultHtml()}
+        ${adminSetupHtml()}${adminAutoHtml()}${adminAvatarsHtml()}${adminVaultHtml()}
         <div class="ad-th"><span>Joined</span><span>User</span><span>Rank</span><span class="r">XP</span><span class="r">Trades</span><span class="r">Volume</span><span class="r">Questions</span></div>
         <div class="ad-rows">${AD.list == null ? '<div class="skel" style="height:300px;margin:12px"></div>' : rows || `<p class="wl-none">${q ? "No match." : "Nobody yet."}</p>`}</div>
         ${adminMarketsHtml()}
@@ -875,6 +906,79 @@
     const max = Math.max(1, ...grid.flat()), nd = new Date(), cd = (nd.getDay() + 6) % 7, ch = nd.getHours();
     return `<div class="sp-heat"><div class="sp-hd">${["M", "T", "W", "T", "F", "S", "S"].map((l) => `<i>${l}</i>`).join("")}</div><div class="sp-hg">${grid.map((row, r) => row.map((v, h) => `<i class="${r === cd && h === ch ? "now" : ""}" style="--a:${v ? 0.25 + (v / max) * 0.75 : 0}" title="${v} trade${v === 1 ? "" : "s"}"></i>`).join("")).join("")}</div><div class="sp-hx"><span>12a</span><span>6a</span><span>12p</span><span>6p</span></div></div>`;
   }
+  const PnlCard = (() => {
+    let media = null, raf = 0, el = null;
+    const W = 1200, H = 675;
+    function draw(cv, d) {
+      const g = cv.getContext("2d"), up = d.pnl >= 0, col = up ? "#2fe39a" : "#ff5c7c";
+      g.clearRect(0, 0, W, H);
+      const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#111a44"); bg.addColorStop(.55, "#090b16"); bg.addColorStop(1, "#04050a");
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      if (media) { const mw = media.videoWidth || media.naturalWidth, mh = media.videoHeight || media.naturalHeight; if (mw && mh) { const k = Math.max(W / mw, H / mh); g.drawImage(media, (W - mw * k) / 2, (H - mh * k) / 2, mw * k, mh * k); } }
+      const sh = g.createLinearGradient(0, 0, W, 0); sh.addColorStop(0, media ? "rgba(4,5,10,.92)" : "rgba(4,5,10,0)"); sh.addColorStop(.62, media ? "rgba(4,5,10,.55)" : "rgba(4,5,10,0)"); sh.addColorStop(1, "rgba(4,5,10,0)");
+      g.fillStyle = sh; g.fillRect(0, 0, W, H);
+      if (!media) { const gl = g.createRadialGradient(950, 140, 0, 950, 140, 520); gl.addColorStop(0, up ? "rgba(47,227,154,.22)" : "rgba(255,92,124,.2)"); gl.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gl; g.fillRect(0, 0, W, H); }
+      // logo
+      g.strokeStyle = "#fcfcfc"; g.lineWidth = 9; g.beginPath(); g.arc(86, 84, 20, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 8; g.beginPath(); g.moveTo(92, 90); g.lineTo(112, 110); g.stroke();
+      g.fillStyle = "#fcfcfc"; g.textBaseline = "middle"; g.font = "600 30px Geist, sans-serif"; try { g.letterSpacing = "6px"; } catch {}
+      g.fillText("QUORUM", 128, 86); try { g.letterSpacing = "-1px"; } catch {}
+      // title (2 lines max)
+      g.font = "500 38px Geist, sans-serif"; g.fillStyle = "#d6d8e2";
+      const words = d.title.split(" "), lines = [""];
+      for (const w of words) { const tline = (lines[lines.length - 1] + " " + w).trim(); if (g.measureText(tline).width > 760 && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = tline; }
+      lines.slice(0, 2).forEach((l, i) => g.fillText(i === 1 && lines.length > 2 ? l + "…" : l, 64, 200 + i * 48));
+      // pnl
+      g.fillStyle = col; g.font = "600 130px Geist, sans-serif"; try { g.letterSpacing = "-5px"; } catch {}
+      const big = signed(d.pnl); g.fillText(big, 58, 360);
+      const bw = g.measureText(big).width; try { g.letterSpacing = "0px"; } catch {}
+      g.font = "600 34px Geist, sans-serif";
+      const pt = (d.pct >= 0 ? "+" : "") + d.pct.toFixed(2) + "%", pw = g.measureText(pt).width + 36;
+      g.globalAlpha = .16; g.beginPath(); g.roundRect(Math.min(70 + bw + 24, W - pw - 60), 330, pw, 58, 12); g.fill(); g.globalAlpha = 1;
+      g.fillText(pt, Math.min(70 + bw + 24, W - pw - 60) + 18, 360);
+      // rows
+      d.rows.forEach((r, i) => { g.font = "400 24px Geist, sans-serif"; g.fillStyle = "#9a9db0"; g.fillText(r[0], 64 + i * 250, 480); g.font = "500 32px Geist, sans-serif"; g.fillStyle = "#fcfcfc"; g.fillText(r[1], 64 + i * 250, 522); });
+      // footer
+      g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(64, 586, W - 128, 1);
+      const P = S.hub.profile, nm = P && P.name ? "@" + P.name : short(S.account || "");
+      g.font = "500 26px Geist, sans-serif"; g.fillStyle = "#fcfcfc"; g.fillText(nm, 64, 628);
+      g.fillStyle = "#9a9db0"; g.textAlign = "right"; g.fillText((P && P.name ? refLink(P.name) : SITE_URL || location.host).replace(/^https?:\/\//, ""), W - 64, 628); g.textAlign = "left";
+    }
+    function close() { cancelAnimationFrame(raf); if (media && media.pause) media.pause(); if (el) el.remove(); el = null; }
+    return {
+      open(d) {
+        close();
+        el = document.createElement("div"); el.className = "modal-back";
+        el.innerHTML = `<div class="modal pnl-m"><canvas width="${W}" height="${H}"></canvas>
+          <div class="pnl-b"><button class="btn sm" data-p="media">${CARD_IC} Add image or video</button><button class="btn sm" data-p="clear">Remove background</button><span class="sp"></span><button class="btn sm" data-p="copy">Copy</button><button class="btn primary sm" data-p="save">Download</button><button class="btn sm" data-p="x">Close</button></div></div>`;
+        document.body.appendChild(el);
+        const cv = el.querySelector("canvas");
+        const loop = () => { draw(cv, d); raf = requestAnimationFrame(loop); }; document.fonts.ready.then(loop);
+        el.addEventListener("mousedown", (e) => { if (e.target === el) close(); });
+        el.addEventListener("click", async (e) => {
+          const b = e.target.closest("[data-p]"); if (!b) return;
+          const k = b.dataset.p;
+          if (k === "x") close();
+          else if (k === "clear") { if (media && media.pause) media.pause(); media = null; }
+          else if (k === "media") {
+            const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*,video/*";
+            inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; const url = URL.createObjectURL(f);
+              if (f.type.startsWith("video")) { const v = document.createElement("video"); v.src = url; v.muted = true; v.loop = true; v.playsInline = true; v.play().catch(() => {}); media = v; }
+              else { const im = new Image(); im.src = url; media = im; } };
+            inp.click();
+          } else {
+            draw(cv, d);
+            const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
+            if (k === "save") { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "quorum-pnl.png"; a.click(); }
+            else { try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); toast("PnL card copied"); } catch { toast("Copy is not available in this browser. Use Download.", "", true); } }
+          }
+        });
+      },
+    };
+  })();
+  const CARD_IC = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.500" y="2.500" width="13" height="11" rx="2"/><circle cx="5.500" cy="6.300" r="1.300"/><path d="M1.500 11.500 5.500 8.500l3 2.500 2.500-2 3.500 3"/></svg>`;
+  const EYE_IC = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.500"><path d="M1.500 8s2.400-4.500 6.500-4.500S14.500 8 14.500 8 12.100 12.500 8 12.500 1.500 8 1.500 8Z"/><circle cx="8" cy="8" r="2"/></svg>`;
+  const CUBE_IC = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linejoin="round"><path d="M8 1.500 13.800 4.800v6.400L8 14.500 2.200 11.200V4.800z"/><path d="M2.200 4.800 8 8l5.800-3.200M8 8v6.500"/></svg>`;
   const CAL_IC = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.500h12M5.500 1.500v3M10.500 1.500v3"/></svg>`;
   const dayKey = (ts) => { const d = new Date(ts * 1000); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
   const fmtDay = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
@@ -927,7 +1031,7 @@
         ${r.open ? `<td class="num"><b>${money(r.value)}</b><i>${fmtShares(r.pos.yes) !== "0" && r.pos.yes > 0n ? `Yes ${fmtShares(r.pos.yes)}` : ""} ${r.pos.no > 0n ? `No ${fmtShares(r.pos.no)}` : ""}</i></td>` : ""}
         <td class="num"><b class="${pnlCls(r.pnl)}">${signed(r.pnl)} <span>(${r.pct >= 0 ? "+" : ""}${r.pct.toFixed(2)}%)</span></b></td>
         <td class="num"><b>${age(r.first)}</b><i>last tx ${age(r.last)}</i></td>
-        <td class="r">${owed(r) ? `<button class="btn primary sm" data-act="claim" data-id="${r.id}" ${S.busy ? "disabled" : ""}>${t("toClaim")}</button>` : `<a class="sp-ib" href="#/market/${r.id}" title="${t("view")}">${WI.to}</a>`}</td>
+        <td class="r sp-acts">${owed(r) ? `<button class="btn primary sm" data-act="claim" data-id="${r.id}" ${S.busy ? "disabled" : ""}>${t("toClaim")}</button>` : ""}<button class="sp-ib" data-act="pnlcard" data-id="${r.id}" title="PnL card">${CARD_IC}</button><a class="sp-ib" href="#/market/${r.id}" title="${t("view")}">${EYE_IC}</a></td>
       </tr>`).join("");
     const mine = S.markets.filter((m) => same(m.creator, S.account)).reverse();
     let left;
@@ -945,8 +1049,14 @@
         <td class="num">${inEur() ? "" : I.eth + " "}${money(toE(x.eth))}</td>
         <td class="num">${x.priceYes != null ? pct(x.isYes ? x.priceYes : WAD - x.priceYes) : "—"}</td>
         <td class="num dim">${ago(x.time)}</td>
-        <td class="r">${x.hash ? `<a class="sp-ib" href="${esc(txUrl(x.hash))}" target="_blank" rel="noopener" title="Explorer">↗</a>` : `<a class="sp-ib" href="#/market/${m.id}" title="${t("view")}">${WI.to}</a>`}</td></tr>`; }).join("");
+        <td class="r sp-acts">${x.hash ? `<a class="sp-ib" href="${esc(txUrl(x.hash))}" target="_blank" rel="noopener" title="View transaction">${CUBE_IC}</a>` : ""}<a class="sp-ib" href="#/market/${m.id}" title="${t("view")}">${EYE_IC}</a></td></tr>`; }).join("");
     const realizedAll = realizedPts.reduce((a, p) => a + p.v, 0);
+    const dayPts = SP.day ? realizedPts.filter((p) => dayKey(p.time) === SP.day).reduce((a, p) => a + p.v, 0) : 0;
+    const boughtR = SP.trades.filter((x) => x.isBuy && (SP.day ? dayKey(x.time) === SP.day : inR(x.time))).reduce((a, x) => a + toE(x.eth), 0);
+    SP.cards = new Map([["all", SP.day
+      ? { title: "PnL · " + fmtDay(SP.day), pnl: dayPts, pct: boughtR ? (dayPts / boughtR) * 100 : 0, rows: [["Traded", money(boughtR)], ["Trades", String(SP.trades.filter((x) => dayKey(x.time) === SP.day).length)]] }
+      : { title: "PnL · " + (SP.range === "max" ? "All time" : "Last " + SP.range), pnl: realizedR + unreal, pct: boughtR ? ((realizedR + unreal) / boughtR) * 100 : 0, rows: [["Realized", signed(realizedR)], ["Unrealized", signed(unreal)], ["Trades", `${buys + sells}`]] }]]);
+    for (const r of rows) SP.cards.set(String(r.id), { title: r.m.question, pnl: r.pnl, pct: r.pct, rows: [["Bought", money(r.bought)], ["Sold", money(r.sold + r.claimed)], ["Holding", money(r.value)]] });
     return `
       <div class="sp-sub"><span class="sp-pill">${inEur() ? "" : I.eth}<b class="num">${money(toE(S.eth))}</b></span><span class="sp-pill" title="Open positions">${MI.bets}<b class="num">${open.length}</b></span><span class="sp">&nbsp;</span>${curBtn()}<div class="sp-range">${ranges}</div></div>
       <div class="sp-grid">
@@ -959,7 +1069,7 @@
           <div class="sp-foot"><div><span>Tradeable balance</span><b class="num">${money(bal)}</b></div><div class="r"><span>Your Quorum wallets</span><a class="sp-pill" href="#/portfolio" data-act="pftab" data-v="wallets">${inEur() ? "" : I.eth}<b class="num">${money(wsum)}</b><em class="dim">${wallets.length}</em></a></div></div>
         </div>
         <div class="card sp-card">
-          <header class="sp-ctabs"><button data-act="spview" data-v="pnl" aria-pressed="${SP.view !== "cal"}">Realized PnL</button><button data-act="spview" data-v="cal" aria-pressed="${SP.view === "cal"}">${CAL_IC} Calendar</button><span class="sp">&nbsp;</span>${SP.view === "cal" ? "" : `<span class="num ${pnlCls(realizedR)}">${signed(realizedR)}</span>`}</header>
+          <header class="sp-ctabs"><b>${SP.view === "cal" ? "Calendar" : "Realized PnL"}</b>${SP.view === "cal" ? "" : `<span class="num ${pnlCls(realizedR)}">${signed(realizedR)}</span>`}<span class="sp">&nbsp;</span><button class="sp-ib${SP.view === "cal" ? " on" : ""}" data-act="spview" data-v="${SP.view === "cal" ? "pnl" : "cal"}" title="${SP.view === "cal" ? "Show the chart" : "Calendar: PnL day by day"}">${CAL_IC}</button><button class="sp-ib" data-act="pnlcard" data-id="all" title="PnL card">${CARD_IC}</button></header>
           ${SP.view === "cal" ? calendarHtml(realizedPts) : pnlChart(realizedPts, from)}
         </div>
         <div class="card sp-card">
@@ -2707,6 +2817,7 @@
     pfwallets() { S.pfTab = "wallets"; LS.set("callit.pftab", "wallets"); S.ui.menu = false; renderBar(route()); if (route().name === "portfolio") render(); },
     pfrange(el) { SP.range = el.dataset.v; LS.set("callit.pfrange", SP.range); render(); },
     sptab(el) { SP.tab = el.dataset.v; smooth(render); },
+    pnlcard(el) { const d = SP.cards && SP.cards.get(el.dataset.id); if (d) PnlCard.open(d); },
     spview(el) { SP.view = el.dataset.v; smooth(render); },
     spmonth(el) { SP.month = Math.min(0, (SP.month || 0) + Number(el.dataset.v)); render(); },
     spday(el) { SP.day = SP.day === el.dataset.v ? "" : el.dataset.v; render(); },
@@ -2830,6 +2941,8 @@
         } finally { AD.busy = ""; render(); }
       })();
     }
+    else if (k === "upgrade") { const pct = parseInt(v, 10); if (!(pct >= 0 && pct <= 100)) return toast("Enter a percentage from 0 to 100", "", true); job = runUpgrade(pct); }
+    else if (k === "autoshare") { const pct = parseInt(v, 10); if (!(pct >= 0 && pct <= 100)) return toast("Enter a percentage from 0 to 100", "", true); job = (async () => { await act("w", () => api.send("setRewards", [VAULT, pct * 100]), "Saved on-chain"); AD.at = 0; await loadAdmin(true); render(); })(); }
     else if (k === "vsplit") {
       const pct = parseInt(v, 10); if (!(pct >= 0 && pct <= 100)) return toast("Enter a percentage from 0 to 100", "", true);
       LS.set("quorum.split", String(pct));

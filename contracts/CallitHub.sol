@@ -16,7 +16,7 @@ interface ICallitMarkets {
 ///         - XP and levels: computed from activity on CallitMarkets plus referrals, plus XP granted by the admin.
 ///         - Admin (owner): grant XP, set a reward boost, change or clear a username, import profiles from an older hub.
 contract CallitHub {
-    ICallitMarkets public immutable markets;
+    ICallitMarkets public markets;
     address public owner;
     mapping(address => uint256) public bonusXp; // XP granted by the admin
     mapping(address => uint16) public boostPct; // extra reward multiplier in percent (50 = +50%)
@@ -57,6 +57,12 @@ contract CallitHub {
     }
 
     // ───────── admin ─────────
+    /// @notice Point the hub at another markets contract (after an upgrade).
+    function setMarkets(address markets_) external onlyOwner {
+        if (markets_ == address(0)) revert BadParams();
+        markets = ICallitMarkets(markets_);
+    }
+
     function transferOwnership(address to) external onlyOwner {
         if (to == address(0)) revert BadParams();
         emit OwnershipTransferred(owner, to);

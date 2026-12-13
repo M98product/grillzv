@@ -35,3 +35,24 @@ test("vault: points follow rank, boost multiplies XP, claim, partial when low, o
   await (await v.withdraw(left)).wait();
   assert.equal(await provider.getBalance(await v.getAddress()), 0n);
 });
+
+test("markets: a share of the protocol fee goes to the rewards vault on every trade", async () => {
+  const s = await Promise.all([0, 1, 2].map((i) => provider.getSigner(i)));
+  const m = await (await new ethers.ContractFactory(M.abi, M.bytecode, s[0]).deploy([], [], [], [])).waitForDeployment();
+  const h = await (await new ethers.ContractFactory(H.abi, H.bytecode, s[0]).deploy(await m.getAddress())).waitForDeployment();
+  const v = await (await new ethers.ContractFactory(V.abi, V.bytecode, s[0]).deploy(await h.getAddress(), E("0.000001"))).waitForDeployment();
+  const now = (await provider.getBlock("latest")).timestamp;
+  await (await m.connect(s[1]).createMarket("Does the rewards split work as intended?", "", "Tech", "", now + 86400 * 5, { value: E("1") })).wait();
+  await (await m.connect(s[2]).buy(0, true, 0, "", { value: E("1") })).wait(); // no vault yet: all 1% stays with the protocol
+  assert.equal(await m.protocolFees(), E("0.01"));
+  await assert.rejects(m.connect(s[1]).setRewards(await v.getAddress(), 2000));
+  await (await m.setRewards(await v.getAddress(), 2000)).wait();
+  await (await m.connect(s[2]).buy(0, true, 0, "", { value: E("1") })).wait(); // 1% = 0.01 → 0.002 to the vault, 0.008 to the protocol
+  assert.equal(await provider.getBalance(await v.getAddress()), E("0.002"));
+  assert.equal(await m.protocolFees(), E("0.018"));
+  assert.equal(await m.rewardsPaid(), E("0.002"));
+  // a vault that refuses ETH never blocks trading
+  await (await m.setRewards(await m.getAddress(), 2000)).wait();
+  await (await m.connect(s[2]).buy(0, false, 0, "", { value: E("1") })).wait();
+  assert.equal(await m.protocolFees(), E("0.028"));
+});

@@ -1361,3 +1361,13 @@ b, strong, th { font-weight: 600; }
 .calc-r p > b { font-size: 16px; font-weight: 600; } .calc-r.win p > b { color: var(--up, #2fe39a); } .calc-r.lose p > b { color: var(--down, #ff5c7c); }
 .calc-r i { font-style: normal; font-size: 11px; color: var(--dim); } .calc-r small { display: block; font-size: 11px; color: var(--dim); }
 .calc-n { font-size: 11px; color: var(--dim); display: block !important; }
+.sp-ctabs > b { font-size: 14px; font-weight: 600; }
+.sp-ib { border: 0; background: none; cursor: pointer; }
+.sp-ib.on { background: #526fff26; color: #8fa2ff; }
+.sp-acts { white-space: nowrap; }
+.sp-acts .sp-ib { vertical-align: middle; }
+.pnl-m { width: min(1000px, 92vw); padding: 14px; }
+.pnl-m canvas { width: 100%; height: auto; border-radius: 10px; display: block; background: #04050a; }
+.pnl-b { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pnl-b .sp { flex: 1; }
+.ad-card code.addr { white-space: pre-line; }
