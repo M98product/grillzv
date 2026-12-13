@@ -1,0 +1,531 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+/// @title Grillzv — binary prediction markets settled in ETH
+/// @notice Anyone can open a YES/NO market by seeding it with ETH. Prices are set by a
+///         constant-product market maker over the two outcome shares. Every share is backed
+///         1:1 by ETH held in this contract: a winning share redeems for exactly 1 wei of ETH
+///         per wei of share. The contract owner (admin) declares the result.
+/// @dev    Accounting invariant, per market:  collateral == total YES supply == total NO supply
+///         (users' balances + the pool's reserves). Shares are only ever minted or burned as
+///         complete YES+NO sets against ETH, so the invariant holds by construction.
+contract GrillzvMarkets {
+    // ───────────────────────────── types ─────────────────────────────
+
+    uint8 public constant UNRESOLVED = 0;
+    uint8 public constant YES = 1;
+    uint8 public constant NO = 2;
+    uint8 public constant INVALID = 3; // cancelled: every share redeems for 0.5
+
+    struct Market {
+        address creator;
+        uint40 createdAt;
+        uint40 closeTime;
+        uint8 outcome;
+        bool liquidityClaimed;
+        uint16 creatorFeeBps;
+        uint16 protocolFeeBps;
+        uint128 poolYes; // YES shares held by the market maker
+        uint128 poolNo; // NO shares held by the market maker
+        uint128 collateral; // ETH backing every outstanding share
+        uint128 volume; // cumulative ETH traded
+        uint128 liquidity; // ETH seeded by the creator
+        uint40 resolvedAt;
+        string question;
+        string description;
+        string category;
+        string imageURI;
+    }
+
+    struct Trade {
+        address trader;
+        uint40 time;
+        bool isYes;
+        bool isBuy;
+        uint96 eth; // ETH paid (buy) or received before fees (sell)
+        uint96 shares;
+        uint64 priceYes; // YES price after the trade, 1e18 = 100%
+    }
+
+    struct MarketView {
+        uint256 id;
+        address creator;
+        uint40 createdAt;
+        uint40 closeTime;
+        uint40 resolvedAt;
+        uint8 outcome;
+        bool liquidityClaimed;
+        uint16 feeBps;
+        uint128 poolYes;
+        uint128 poolNo;
+        uint128 collateral;
+        uint128 volume;
+        uint128 liquidity;
+        uint256 priceYes;
+        uint256 tradeCount;
+        string question;
+        string description;
+        string category;
+        string imageURI;
+    }
+
+    // ───────────────────────────── storage ─────────────────────────────
+
+    address public owner;
+    address public pendingOwner;
+
+    uint16 public creatorFeeBps = 100; // 1% of each trade to the market creator
+    uint16 public protocolFeeBps = 100; // 1% of each trade to the protocol
+    uint16 public constant MAX_FEE_BPS = 500; // hard cap per side
+    uint256 public minLiquidity = 0.001 ether;
+    uint256 public constant RESOLUTION_GRACE = 30 days;
+
+    Market[] private _markets;
+    mapping(uint256 => Trade[]) private _trades;
+    mapping(uint256 => mapping(address => uint256)) public yesBalance;
+    mapping(uint256 => mapping(address => uint256)) public noBalance;
+
+    mapping(address => uint256) public creatorFees;
+    uint256 public protocolFees;
+    uint256 public totalVolume;
+
+    uint256 private _lock = 1;
+
+    // ───────────────────────────── events ─────────────────────────────
+
+    event MarketCreated(uint256 indexed id, address indexed creator, string question, uint40 closeTime, uint256 liquidity);
+    event Traded(
+        uint256 indexed id,
+        address indexed trader,
+        bool isYes,
+        bool isBuy,
+        uint256 eth,
+        uint256 shares,
+        uint256 fee,
+        uint256 priceYes
+    );
+    event MarketResolved(uint256 indexed id, uint8 outcome, address indexed by);
+    event Claimed(uint256 indexed id, address indexed account, uint256 amount);
+    event CreatorFeesWithdrawn(address indexed creator, uint256 amount);
+    event ProtocolFeesWithdrawn(address indexed to, uint256 amount);
+    event FeesUpdated(uint16 creatorFeeBps, uint16 protocolFeeBps);
+    event MinLiquidityUpdated(uint256 minLiquidity);
+    event OwnershipTransferStarted(address indexed from, address indexed to);
+    event OwnershipTransferred(address indexed from, address indexed to);
+
+    // ───────────────────────────── errors ─────────────────────────────
+
+    error NotOwner();
+    error Reentrancy();
+    error NoSuchMarket();
+    error MarketClosed();
+    error MarketNotResolved();
+    error AlreadyResolved();
+    error BadOutcome();
+    error BadParams();
+    error Slippage();
+    error InsufficientShares();
+    error NothingToClaim();
+    error TooEarly();
+    error TransferFailed();
+
+    // ───────────────────────────── modifiers ─────────────────────────────
+
+    modifier onlyOwner() {
+        if (msg.sender != owner) revert NotOwner();
+        _;
+    }
+
+    modifier nonReentrant() {
+        if (_lock != 1) revert Reentrancy();
+        _lock = 2;
+        _;
+        _lock = 1;
+    }
+
+    constructor() {
+        owner = msg.sender;
+        emit OwnershipTransferred(address(0), msg.sender);
+    }
+
+    // ───────────────────────────── create ─────────────────────────────
+
+    /// @notice Open a market. `msg.value` becomes its liquidity and the price starts at 50%.
+    ///         The creator gets the liquidity back (whatever the pool still holds of the
+    ///         winning side) after resolution, plus a fee on every trade.
+    function createMarket(
+        string calldata question,
+        string calldata description,
+        string calldata category,
+        string calldata imageURI,
+        uint40 closeTime
+    ) external payable nonReentrant returns (uint256 id) {
+        uint256 qLen = bytes(question).length;
+        if (qLen < 8 || qLen > 200) revert BadParams();
+        if (bytes(description).length > 2000) revert BadParams();
+        if (bytes(category).length > 32) revert BadParams();
+        if (bytes(imageURI).length > 300) revert BadParams();
+        if (closeTime <= block.timestamp) revert BadParams();
+        if (msg.value < minLiquidity || msg.value > type(uint96).max) revert BadParams();
+
+        id = _markets.length;
+        Market storage m = _markets.push();
+        m.creator = msg.sender;
+        m.createdAt = uint40(block.timestamp);
+        m.closeTime = closeTime;
+        m.creatorFeeBps = creatorFeeBps;
+        m.protocolFeeBps = protocolFeeBps;
+        m.poolYes = uint128(msg.value);
+        m.poolNo = uint128(msg.value);
+        m.collateral = uint128(msg.value);
+        m.liquidity = uint128(msg.value);
+        m.question = question;
+        m.description = description;
+        m.category = category;
+        m.imageURI = imageURI;
+
+        emit MarketCreated(id, msg.sender, question, closeTime, msg.value);
+    }
+
+    // ───────────────────────────── trade ─────────────────────────────
+
+    /// @notice Buy YES or NO shares with the ETH sent.
+    function buy(uint256 id, bool isYes, uint256 minSharesOut) external payable nonReentrant returns (uint256 sharesOut) {
+        Market storage m = _open(id);
+        if (msg.value == 0 || msg.value > type(uint96).max) revert BadParams();
+
+        uint256 fee;
+        (sharesOut, fee) = _quoteBuy(m, isYes, msg.value);
+        if (sharesOut == 0 || sharesOut < minSharesOut) revert Slippage();
+
+        uint256 net = msg.value - fee;
+        uint256 py = m.poolYes;
+        uint256 pn = m.poolNo;
+        // Mint `net` complete sets into the pool, then hand `sharesOut` of one side to the buyer.
+        if (isYes) {
+            py = py + net - sharesOut;
+            pn = pn + net;
+            yesBalance[id][msg.sender] += sharesOut;
+        } else {
+            pn = pn + net - sharesOut;
+            py = py + net;
+            noBalance[id][msg.sender] += sharesOut;
+        }
+        m.poolYes = uint128(py);
+        m.poolNo = uint128(pn);
+        m.collateral += uint128(net);
+        _afterTrade(id, m, isYes, true, msg.value, sharesOut, fee);
+    }
+
+    /// @notice Sell YES or NO shares back to the market maker for ETH.
+    function sell(uint256 id, bool isYes, uint256 sharesIn, uint256 minEthOut) external nonReentrant returns (uint256 ethOut) {
+        Market storage m = _open(id);
+        if (sharesIn == 0 || sharesIn > type(uint96).max) revert BadParams();
+        if (isYes) {
+            if (yesBalance[id][msg.sender] < sharesIn) revert InsufficientShares();
+            yesBalance[id][msg.sender] -= sharesIn;
+        } else {
+            if (noBalance[id][msg.sender] < sharesIn) revert InsufficientShares();
+            noBalance[id][msg.sender] -= sharesIn;
+        }
+
+        uint256 fee;
+        uint256 gross;
+        (ethOut, fee) = _quoteSell(m, isYes, sharesIn);
+        gross = ethOut + fee;
+        if (ethOut == 0 || ethOut < minEthOut) revert Slippage();
+
+        uint256 py = m.poolYes;
+        uint256 pn = m.poolNo;
+        uint256 k = py * pn;
+        // The pool takes the shares, then burns `gross` complete sets to release ETH.
+        if (isYes) {
+            py = py + sharesIn - gross;
+            pn = pn - gross;
+        } else {
+            pn = pn + sharesIn - gross;
+            py = py - gross;
+        }
+        assert(py * pn >= k); // the market maker never loses on rounding
+        m.poolYes = uint128(py);
+        m.poolNo = uint128(pn);
+        m.collateral -= uint128(gross);
+        _afterTrade(id, m, isYes, false, gross, sharesIn, fee);
+
+        _send(msg.sender, ethOut);
+    }
+
+    // ───────────────────────────── resolve & claim ─────────────────────────────
+
+    /// @notice Admin declares the result: YES (1), NO (2) or INVALID (3, refunds 0.5 per share).
+    function resolve(uint256 id, uint8 outcome) external onlyOwner {
+        Market storage m = _get(id);
+        if (m.outcome != UNRESOLVED) revert AlreadyResolved();
+        if (outcome != YES && outcome != NO && outcome != INVALID) revert BadOutcome();
+        m.outcome = outcome;
+        m.resolvedAt = uint40(block.timestamp);
+        emit MarketResolved(id, outcome, msg.sender);
+    }
+
+    /// @notice Safety valve: if the admin has not resolved a market 30 days after it closed,
+    ///         anyone can cancel it so funds are never stuck.
+    function resolveExpired(uint256 id) external {
+        Market storage m = _get(id);
+        if (m.outcome != UNRESOLVED) revert AlreadyResolved();
+        if (block.timestamp < uint256(m.closeTime) + RESOLUTION_GRACE) revert TooEarly();
+        m.outcome = INVALID;
+        m.resolvedAt = uint40(block.timestamp);
+        emit MarketResolved(id, INVALID, msg.sender);
+    }
+
+    /// @notice Redeem winnings. For the market creator this also returns the remaining liquidity.
+    function claim(uint256 id) external nonReentrant returns (uint256 amount) {
+        Market storage m = _get(id);
+        uint8 o = m.outcome;
+        if (o == UNRESOLVED) revert MarketNotResolved();
+
+        uint256 y = yesBalance[id][msg.sender];
+        uint256 n = noBalance[id][msg.sender];
+        if (msg.sender == m.creator && !m.liquidityClaimed) {
+            m.liquidityClaimed = true;
+            y += m.poolYes;
+            n += m.poolNo;
+            m.poolYes = 0;
+            m.poolNo = 0;
+        }
+        yesBalance[id][msg.sender] = 0;
+        noBalance[id][msg.sender] = 0;
+
+        amount = o == YES ? y : o == NO ? n : (y + n) / 2;
+        if (amount == 0) revert NothingToClaim();
+        m.collateral -= uint128(amount);
+        emit Claimed(id, msg.sender, amount);
+        _send(msg.sender, amount);
+    }
+
+    // ───────────────────────────── fees ─────────────────────────────
+
+    function withdrawCreatorFees() external nonReentrant returns (uint256 amount) {
+        amount = creatorFees[msg.sender];
+        if (amount == 0) revert NothingToClaim();
+        creatorFees[msg.sender] = 0;
+        emit CreatorFeesWithdrawn(msg.sender, amount);
+        _send(msg.sender, amount);
+    }
+
+    function withdrawProtocolFees(address to) external onlyOwner nonReentrant returns (uint256 amount) {
+        amount = protocolFees;
+        if (amount == 0 || to == address(0)) revert NothingToClaim();
+        protocolFees = 0;
+        emit ProtocolFeesWithdrawn(to, amount);
+        _send(to, amount);
+    }
+
+    // ───────────────────────────── admin ─────────────────────────────
+
+    /// @notice Applies to markets created afterwards; existing markets keep their fees.
+    function setFees(uint16 creatorBps, uint16 protocolBps) external onlyOwner {
+        if (creatorBps > MAX_FEE_BPS || protocolBps > MAX_FEE_BPS) revert BadParams();
+        creatorFeeBps = creatorBps;
+        protocolFeeBps = protocolBps;
+        emit FeesUpdated(creatorBps, protocolBps);
+    }
+
+    function setMinLiquidity(uint256 value) external onlyOwner {
+        if (value == 0) revert BadParams();
+        minLiquidity = value;
+        emit MinLiquidityUpdated(value);
+    }
+
+    function transferOwnership(address to) external onlyOwner {
+        pendingOwner = to;
+        emit OwnershipTransferStarted(owner, to);
+    }
+
+    function acceptOwnership() external {
+        if (msg.sender != pendingOwner) revert NotOwner();
+        emit OwnershipTransferred(owner, msg.sender);
+        owner = msg.sender;
+        pendingOwner = address(0);
+    }
+
+    // ───────────────────────────── views ─────────────────────────────
+
+    function marketCount() external view returns (uint256) {
+        return _markets.length;
+    }
+
+    function getMarket(uint256 id) public view returns (MarketView memory v) {
+        Market storage m = _get(id);
+        v.id = id;
+        v.creator = m.creator;
+        v.createdAt = m.createdAt;
+        v.closeTime = m.closeTime;
+        v.resolvedAt = m.resolvedAt;
+        v.outcome = m.outcome;
+        v.liquidityClaimed = m.liquidityClaimed;
+        v.feeBps = m.creatorFeeBps + m.protocolFeeBps;
+        v.poolYes = m.poolYes;
+        v.poolNo = m.poolNo;
+        v.collateral = m.collateral;
+        v.volume = m.volume;
+        v.liquidity = m.liquidity;
+        v.priceYes = _priceYes(m);
+        v.tradeCount = _trades[id].length;
+        v.question = m.question;
+        v.description = m.description;
+        v.category = m.category;
+        v.imageURI = m.imageURI;
+    }
+
+    /// @notice Page through markets, oldest first.
+    function getMarkets(uint256 offset, uint256 limit) external view returns (MarketView[] memory out) {
+        uint256 total = _markets.length;
+        if (offset >= total) return new MarketView[](0);
+        uint256 end = offset + limit > total ? total : offset + limit;
+        out = new MarketView[](end - offset);
+        for (uint256 i = offset; i < end; i++) out[i - offset] = getMarket(i);
+    }
+
+    function tradeCount(uint256 id) external view returns (uint256) {
+        return _trades[id].length;
+    }
+
+    /// @notice Page through a market's trades, oldest first.
+    function getTrades(uint256 id, uint256 offset, uint256 limit) external view returns (Trade[] memory out) {
+        Trade[] storage t = _trades[id];
+        uint256 total = t.length;
+        if (offset >= total) return new Trade[](0);
+        uint256 end = offset + limit > total ? total : offset + limit;
+        out = new Trade[](end - offset);
+        for (uint256 i = offset; i < end; i++) out[i - offset] = t[i];
+    }
+
+    /// @notice YES and NO balances of `account` for markets [offset, offset+limit).
+    function positionsOf(address account, uint256 offset, uint256 limit)
+        external
+        view
+        returns (uint256[] memory yes, uint256[] memory no)
+    {
+        uint256 total = _markets.length;
+        if (offset >= total) return (new uint256[](0), new uint256[](0));
+        uint256 end = offset + limit > total ? total : offset + limit;
+        yes = new uint256[](end - offset);
+        no = new uint256[](end - offset);
+        for (uint256 i = offset; i < end; i++) {
+            yes[i - offset] = yesBalance[i][account];
+            no[i - offset] = noBalance[i][account];
+        }
+    }
+
+    /// @notice What `account` would receive from `claim` right now (0 while unresolved).
+    function claimable(uint256 id, address account) external view returns (uint256) {
+        Market storage m = _get(id);
+        uint8 o = m.outcome;
+        if (o == UNRESOLVED) return 0;
+        uint256 y = yesBalance[id][account];
+        uint256 n = noBalance[id][account];
+        if (account == m.creator && !m.liquidityClaimed) {
+            y += m.poolYes;
+            n += m.poolNo;
+        }
+        return o == YES ? y : o == NO ? n : (y + n) / 2;
+    }
+
+    function quoteBuy(uint256 id, bool isYes, uint256 ethIn) external view returns (uint256 sharesOut, uint256 fee) {
+        return _quoteBuy(_get(id), isYes, ethIn);
+    }
+
+    function quoteSell(uint256 id, bool isYes, uint256 sharesIn) external view returns (uint256 ethOut, uint256 fee) {
+        return _quoteSell(_get(id), isYes, sharesIn);
+    }
+
+    // ───────────────────────────── internals ─────────────────────────────
+
+    function _get(uint256 id) private view returns (Market storage m) {
+        if (id >= _markets.length) revert NoSuchMarket();
+        m = _markets[id];
+    }
+
+    function _open(uint256 id) private view returns (Market storage m) {
+        m = _get(id);
+        if (m.outcome != UNRESOLVED || block.timestamp >= m.closeTime) revert MarketClosed();
+    }
+
+    function _priceYes(Market storage m) private view returns (uint256) {
+        uint256 py = m.poolYes;
+        uint256 pn = m.poolNo;
+        if (py + pn == 0) {
+            return m.outcome == YES ? 1e18 : m.outcome == NO ? 0 : 0.5e18;
+        }
+        return (pn * 1e18) / (py + pn);
+    }
+
+    function _quoteBuy(Market storage m, bool isYes, uint256 ethIn) private view returns (uint256 sharesOut, uint256 fee) {
+        fee = (ethIn * (uint256(m.creatorFeeBps) + m.protocolFeeBps)) / 10_000;
+        uint256 net = ethIn - fee;
+        uint256 a = isYes ? m.poolYes : m.poolNo; // side being bought
+        uint256 b = isYes ? m.poolNo : m.poolYes; // other side
+        if (a == 0 || b == 0) return (0, fee);
+        uint256 k = a * b;
+        uint256 newB = b + net;
+        uint256 newA = (k + newB - 1) / newB; // round up: favours the pool
+        sharesOut = a + net - newA;
+    }
+
+    function _quoteSell(Market storage m, bool isYes, uint256 sharesIn) private view returns (uint256 ethOut, uint256 fee) {
+        uint256 a = isYes ? m.poolYes : m.poolNo; // side being sold
+        uint256 b = isYes ? m.poolNo : m.poolYes; // other side
+        if (a == 0 || b == 0) return (0, 0);
+        // Burn r complete sets so that (a + s - r)(b - r) = a·b  →  r² − (a+b+s)·r + s·b = 0
+        uint256 sum = a + b + sharesIn;
+        uint256 disc = sum * sum - 4 * sharesIn * b;
+        uint256 root = _sqrtUp(disc);
+        uint256 gross = root >= sum ? 0 : (sum - root) / 2; // rounded down: favours the pool
+        fee = (gross * (uint256(m.creatorFeeBps) + m.protocolFeeBps)) / 10_000;
+        ethOut = gross - fee;
+    }
+
+    function _afterTrade(uint256 id, Market storage m, bool isYes, bool isBuy, uint256 eth, uint256 shares, uint256 fee)
+        private
+    {
+        uint256 totalBps = uint256(m.creatorFeeBps) + m.protocolFeeBps;
+        if (fee > 0 && totalBps > 0) {
+            uint256 toCreator = (fee * m.creatorFeeBps) / totalBps;
+            creatorFees[m.creator] += toCreator;
+            protocolFees += fee - toCreator;
+        }
+        m.volume += uint128(eth);
+        totalVolume += eth;
+        uint256 price = _priceYes(m);
+        _trades[id].push(
+            Trade({
+                trader: msg.sender,
+                time: uint40(block.timestamp),
+                isYes: isYes,
+                isBuy: isBuy,
+                eth: uint96(eth),
+                shares: uint96(shares),
+                priceYes: uint64(price)
+            })
+        );
+        emit Traded(id, msg.sender, isYes, isBuy, eth, shares, fee, price);
+    }
+
+    function _send(address to, uint256 amount) private {
+        (bool ok,) = payable(to).call{value: amount}("");
+        if (!ok) revert TransferFailed();
+    }
+
+    /// @dev Square root rounded up (Babylonian).
+    function _sqrtUp(uint256 x) private pure returns (uint256 r) {
+        if (x == 0) return 0;
+        r = x;
+        uint256 y = (x + 1) / 2;
+        while (y < r) {
+            r = y;
+            y = (x / y + y) / 2;
+        }
+        if (r * r < x) r += 1;
+    }
+}

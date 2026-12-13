@@ -1,0 +1,20 @@
+{
+  "name": "grillzv",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Grillzv — marchés de prédiction en ETH sur Robinhood Chain",
+  "scripts": {
+    "web": "node scripts/serve.js",
+    "compile": "node scripts/compile.js",
+    "chain": "hardhat node",
+    "test": "node --test test/markets.test.js",
+    "deploy:local": "node scripts/deploy.js local",
+    "deploy:testnet": "node scripts/deploy.js testnet",
+    "deploy:mainnet": "node scripts/deploy.js mainnet"
+  },
+  "devDependencies": {
+    "ethers": "^6.17.0",
+    "hardhat": "^2.22.0",
+    "solc": "0.8.28"
+  }
+}
