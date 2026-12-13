@@ -96,6 +96,12 @@
     faq3: "What are the fees?", faq3a: "A percentage of each trade, split between the market's creator and the protocol. The exact figures for this contract are shown above and on every market.",
     faq4: "Can I leave before the market closes?", faq4a: "Yes. You can sell your shares back to the market maker at the current price at any time before trading closes.",
     live: "live", ticker: "Latest trades",
+    storyEyebrow: "The life of a market", example: "Example", exampleQ: "Will it rain in Paris this Saturday?", demoOpen: "Open", demoResolved: "Resolved",
+    demoBackTitle: "Yes wins", demoBackSub: "Each Yes share pays out 1 ETH from the contract. No shares pay nothing.", demoClaim: "Claim winnings",
+    soFar: "The chain so far", soFarSub: "Read from the contract a few seconds ago.", bnVolume: "ETH traded", bnTrades: "Trades", bnMarkets: "Markets opened", bnTraders: "Traders", bnTakes: "Takes posted", bnStaked: "ETH at stake",
+    takesTitle: "Latest takes", takesHomeSub: "Real opinions from the chain, each with the ETH its author staked.",
+    bandWords: "Yes · No · Maybe not · Yes · No · Every take has a price ·",
+    ctaTitle: "Got a take?", ctaSub: "Open a market in one transaction and earn {cfee}% of every trade on it.",
     E_MarketClosed: "This market is closed.", E_Slippage: "Price moved, try again.", E_InsufficientShares: "Not enough shares.", E_NothingToClaim: "Nothing to claim.", E_NotOwner: "Admin only.", E_BadParams: "Invalid parameters.", E_AlreadyResolved: "Already resolved.", E_TooEarly: "Too early.", E_funds: "Insufficient funds for this transaction.",
   };
   const lang = "en";
@@ -311,7 +317,7 @@
     markets: [], loaded: !LIVE, loadError: false,
     info: { owner: "", minLiquidity: 10n ** 15n, creatorFeeBps: 100, protocolFeeBps: 100, protocolFees: 0n, totalVolume: 0n, totalTrades: 0, accountCount: 0 },
     feed: [], heat: new Map(), // marketId -> ETH traded in the last 24h
-    trades: {}, takes: {}, leaders: null,
+    trades: {}, takes: {}, leaders: null, homeTakes: [],
     ui: { cat: "all", q: "", sort: "hot", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
     busy: null,
     form: { q: "", d: "", cat: (CFG.categories || ["Crypto"])[0], img: "", t: "", l: "", err: "" },
@@ -328,6 +334,10 @@
       if (m) [S.trades[m.id], S.takes[m.id]] = await Promise.all([api.loadTrades(m.id, m.tradeCount), api.loadTakes(m.id, m.takeCount)]);
     } else if (r.name === "leaders") {
       S.leaders = await api.loadLeaders(S.info.accountCount);
+    } else if (r.name === "home") {
+      const ms = S.markets.filter((m) => m.takeCount > 0).sort((a, b) => b.lastTradeAt - a.lastTradeAt).slice(0, 8);
+      const lists = await Promise.all(ms.map((m) => api.loadTakes(m.id, m.takeCount).then((xs) => xs.slice(-3).map((x) => ({ ...x, marketId: m.id })))));
+      S.homeTakes = lists.flat().sort((a, b) => b.time - a.time).slice(0, 9);
     }
   }
   async function refresh() {
@@ -520,6 +530,8 @@
     const feat = (n) => `<article class="feat"><span class="feat-n num">0${n}</span><h3>${t("diff" + n)}</h3><p>${t("diff" + n + "p", { cfee })}</p></article>`;
     const step = (n) => `<li class="card step"><span class="step-n num">${n}</span><h3>${t("how" + n)}</h3><p>${t("how" + n + "p")}</p></li>`;
     const faq = (n) => `<details class="faq"><summary>${t("faq" + n)}</summary><p>${t("faq" + n + "a")}</p></details>`;
+    const takesTotal = S.markets.reduce((a, m) => a + m.takeCount, 0);
+    const bn = (label, text, n, dp = 0) => `<div class="bn"><b class="num" data-count="${n}" data-dp="${dp}" data-lazy="1">${text}</b><span>${label}</span></div>`;
     return `
       <section class="lp">
         <div class="lp-pattern">${SCENE}</div><div class="lp-veil"></div>
@@ -539,20 +551,35 @@
       ${ok ? tickerHtml() : ""}
       <div class="wrap home">
         <section class="hsec">
-          <div class="hsec-head"><div><h2 class="h2">${t("hotNow")}</h2><p class="sub">${t("hotSub")}</p></div>${ok && hot.length ? `<a class="lp-ghost" href="#/markets">${t("seeAll")}</a>` : ""}</div>
+          <div class="hsec-head"><div><h2 class="h2">${split(t("hotNow"))}</h2><p class="sub">${t("hotSub")}</p></div>${ok && hot.length ? `<a class="lp-ghost" href="#/markets">${t("seeAll")}</a>` : ""}</div>
           ${!LIVE ? notLive() : !S.loaded ? `<div class="grid">${'<div class="skel"></div>'.repeat(3)}</div>` : S.loadError ? `<div class="empty"><b>${t("rpcError")}</b></div>` : hot.length ? `<div class="grid">${hot.map(marketCard).join("")}</div>` : `<div class="empty"><b>${t("noMarkets")}</b>${t("noMarketsSub")}<br><a class="btn primary" href="#/create">${t("createMarket")}</a></div>`}
         </section>
+      </div>
+      ${bandHtml()}
+      ${storyHtml()}
+      <div class="wrap home">
+        ${ok ? `<section class="hsec">
+          <div class="hsec-head"><div><h2 class="h2">${split(t("soFar"))}</h2><p class="sub">${t("soFarSub")}</p></div></div>
+          <div class="bignums">
+            ${bn(t("bnVolume"), fmtEth(S.info.totalVolume, 2), ethNum(S.info.totalVolume), 2)}
+            ${bn(t("bnTrades"), S.info.totalTrades, S.info.totalTrades)}
+            ${bn(t("bnMarkets"), S.markets.length, S.markets.length)}
+            ${bn(t("bnTraders"), S.info.accountCount, S.info.accountCount)}
+            ${bn(t("bnTakes"), takesTotal, takesTotal)}
+            ${bn(t("bnStaked"), fmtEth(staked, 2), ethNum(staked), 2)}
+          </div>
+        </section>` : ""}
+        ${ok && S.homeTakes.length ? `<section class="hsec">
+          <div class="hsec-head"><div><h2 class="h2">${split(t("takesTitle"))}</h2><p class="sub">${t("takesHomeSub")}</p></div></div>
+          <div class="take-wall" data-scroll>${S.homeTakes.map(takeTile).join("")}</div>
+        </section>` : ""}
         <section class="hsec">
-          <h2 class="h2">${t("howTitle")}</h2>
-          <ol class="steps3">${[1, 2, 3].map(step).join("")}</ol>
-        </section>
-        <section class="hsec">
-          <h2 class="h2">${t("diffTitle")}</h2>
+          <div class="hsec-head"><h2 class="h2">${split(t("diffTitle"))}</h2>${coinHtml()}</div>
           <div class="feats">${[1, 2, 3, 4, 5, 6].map(feat).join("")}</div>
         </section>
         <section class="hsec two-col">
           <div>
-            <h2 class="h2">${t("verifyTitle")}</h2><p class="sub">${t("verifySub")}</p>
+            <h2 class="h2">${split(t("verifyTitle"))}</h2><p class="sub">${t("verifySub")}</p>
             <dl class="card facts tilt">
               ${fact(t("contract"), LIVE ? `<a class="lnk num" href="${esc(addrUrl(ADDRESS))}" target="_blank" rel="noopener">${short(ADDRESS)} ↗</a>` : `<span class="tag warn">${t("notDeployed")}</span>`)}
               ${fact(t("network"), esc(CHAIN.name))}
@@ -564,11 +591,73 @@
             </dl>
           </div>
           <div>
-            <h2 class="h2">${t("faqTitle")}</h2>
+            <h2 class="h2">${split(t("faqTitle"))}</h2>
             <div class="faqs">${[1, 2, 3, 4].map(faq).join("")}</div>
           </div>
         </section>
-      </div>${footer()}`;
+      </div>
+      <section class="cta" data-scroll>
+        <div class="floor"><div class="floor-grid"></div></div>
+        <div class="cta-glow"></div>
+        <div class="cta-inner">
+          <h2 class="cta-title">${split(t("ctaTitle"))}</h2>
+          <p class="sub">${t("ctaSub", { cfee })}</p>
+          <div class="lp-cta"><a class="lp-go" href="#/create">${t("createMarket")}</a><a class="lp-ghost" href="#/markets">${t("explore")} →</a></div>
+        </div>
+      </section>${footer()}`;
+  }
+
+  // ── home building blocks ──
+  const split = (s) => s.split(" ").map((w, i) => `<span class="w"><span style="--wi:${i}">${esc(w)}</span></span>`).join(" ");
+  function bandHtml() {
+    const words = t("bandWords").split(" ").map((w) => (w === "Yes" ? `<em class="y">${w}</em>` : w === "No" ? `<em class="n">${w}</em>` : esc(w))).join(" ");
+    const row = `<span>${words}</span>`.repeat(4);
+    return `<div class="band" data-scroll aria-hidden="true"><div class="band-tilt"><div class="band-row r1">${row}</div><div class="band-row r2">${row}</div></div></div>`;
+  }
+  function storyHtml() {
+    const steps = [1, 2, 3].map((n) => `<li data-n="${n - 1}"><span class="num">0${n}</span><div><h3>${t("how" + n)}</h3><p>${t("how" + n + "p")}</p></div></li>`).join("");
+    const trade = (side, amt, cls) => `<li class="${cls}"><span class="tag ${side === "Yes" ? "yes" : "no"}">${side}</span><span class="num">+${amt} ETH</span></li>`;
+    return `
+      <section class="story" data-sticky>
+        <div class="story-pin">
+          <div class="story-copy">
+            <p class="eyebrow">${t("storyEyebrow")}</p>
+            <h2 class="h2">${t("howTitle")}</h2>
+            <ol class="story-steps">${steps}</ol>
+            <div class="story-bar"><i></i></div>
+          </div>
+          <div class="story-stage">
+            <div class="demo-shadow"></div>
+            <div class="demo-card">
+              <div class="demo-face front">
+                <div class="demo-top"><span class="tag">${t("example")}</span><span class="demo-live"><i></i>${t("demoOpen")}</span></div>
+                <h3>${t("exampleQ")}</h3>
+                <div class="demo-pct"><b class="num" data-demo="pct">50%</b><span>${t("chance")}</span></div>
+                <div class="meter"><i></i></div>
+                <ul class="demo-trades">${trade("Yes", "0.40", "t1")}${trade("No", "0.15", "t2")}${trade("Yes", "0.25", "t3")}</ul>
+                <div class="demo-odds"><span class="odd yes"><span>${t("yes")}</span><b class="num" data-demo="yes">0.50</b></span><span class="odd no"><span>${t("no")}</span><b class="num" data-demo="no">0.50</b></span></div>
+              </div>
+              <div class="demo-face back">
+                <span class="tag yes">${t("demoResolved")}</span>
+                <b class="demo-win">${t("demoBackTitle")}</b>
+                <p>${t("demoBackSub")}</p>
+                <span class="btn primary">${t("demoClaim")}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>`;
+  }
+  function coinHtml() {
+    let edge = "";
+    for (let i = 0; i < 14; i++) edge += `<i style="--z:${i - 6.5}"></i>`;
+    return `<div class="coin" data-scroll aria-hidden="true"><div class="coin-body">${edge}<div class="coin-face yes">${t("yes")}</div><div class="coin-face no">${t("no")}</div></div></div>`;
+  }
+  function takeTile(x) {
+    const m = marketById(x.marketId);
+    return `<a class="take tw ${x.isYes ? "yes" : "no"}" href="#/market/${x.marketId}"><p>${esc(x.text)}</p>
+      <div class="take-meta"><span class="tag ${x.isYes ? "yes" : "no"}">${x.isYes ? t("yes") : t("no")}</span><span class="num"><b>${fmtEth(x.eth, 4)} ETH</b> ${t("staked")}</span><span class="num">${short(x.author)}</span></div>
+      ${m ? `<span class="tw-q">${esc(m.question)}</span>` : ""}</a>`;
   }
 
   function statusTag(m) {
@@ -921,6 +1010,7 @@
       root.setProperty("--yaw", (cur.mx * 9).toFixed(3) + "deg");
       root.setProperty("--spin", (cur.sp * 70).toFixed(3) + "deg");
       root.setProperty("--page", doc > 0 ? Math.min(1, scrollY / doc).toFixed(4) : "0");
+      scrollLinked();
       requestAnimationFrame(frame);
     }
     if (!reduced) {
@@ -958,10 +1048,43 @@
       addEventListener("scroll", reset, { passive: true });
       document.addEventListener("pointerout", (e) => { if (!e.relatedTarget && (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= innerWidth - 1 || e.clientY >= innerHeight - 1)) reset(); });
     }
+    // elements whose CSS follows scroll position: --p goes 0 → 1 as they cross the screen
+    let linked = [], story = null;
+    const clamp01 = (v) => Math.min(1, Math.max(0, v));
+    const smooth = (a, b, v) => { const x = clamp01((v - a) / (b - a)); return x * x * (3 - 2 * x); };
+    function collect() {
+      linked = [...document.querySelectorAll("[data-scroll]")];
+      const el = document.querySelector(".story");
+      story = el ? { el, pct: el.querySelector('[data-demo="pct"]'), yes: el.querySelector('[data-demo="yes"]'), no: el.querySelector('[data-demo="no"]'), last: -1 } : null;
+    }
+    function scrollLinked() {
+      const vh = innerHeight;
+      const rects = linked.map((el) => el.getBoundingClientRect());
+      const sr = story && story.el.getBoundingClientRect();
+      linked.forEach((el, i) => el.style.setProperty("--p", clamp01((vh - rects[i].top) / (vh + rects[i].height)).toFixed(4)));
+      if (!story) return;
+      const p = clamp01(-sr.top / (sr.height - vh));
+      const st = story.el.style;
+      const gain = smooth(0.34, 0.62, p);
+      st.setProperty("--p", p.toFixed(4));
+      st.setProperty("--enter", smooth(0, 0.16, p).toFixed(4));
+      st.setProperty("--gain", gain.toFixed(4));
+      st.setProperty("--flip", smooth(0.7, 0.86, p).toFixed(4));
+      story.el.dataset.step = p < 0.34 ? "0" : p < 0.68 ? "1" : "2";
+      const pct = Math.round(50 + gain * 21);
+      if (pct !== story.last) {
+        story.last = pct;
+        if (story.pct) story.pct.textContent = pct + "%";
+        if (story.yes) story.yes.textContent = (pct / 100).toFixed(2);
+        if (story.no) story.no.textContent = (1 - pct / 100).toFixed(2);
+      }
+    }
     // which elements reveal on scroll, and how
     const GROUPS = [
       [".ticker", "fade"],
-      [".hsec-head, .hsec > .h2, .two-col > div > .h2, .two-col > div > .sub", "up"],
+      [".home .h2", "split"], [".hsec-head .sub, .hsec-head > .lp-ghost, .two-col > div > .sub", "up"],
+      [".bignums > .bn", "card"], [".take-wall > .tw", "deep"], [".coin", "fade"],
+      [".cta-title", "split"], [".cta-inner > .sub, .cta-inner > .lp-cta", "up"],
       [".hsec .grid > .mk, #grid .grid > .mk", "card"], [".hsec .empty", "up"],
       [".steps3 > .step", "flip"], [".feats > .feat", "rise"],
       [".facts", "card"], [".faqs > .faq", "up"],
@@ -976,6 +1099,7 @@
           if (!e.isIntersecting) continue;
           e.target.classList.add("in");
           seen.add(e.target.dataset.rvk);
+          e.target.querySelectorAll("[data-lazy]").forEach(countEl);
           io.unobserve(e.target);
         }
       }, { rootMargin: "0px 0px -6% 0px", threshold: 0.08 });
@@ -989,6 +1113,17 @@
           else io.observe(el);
         });
       }
+    }
+    function countEl(el) {
+      if (el.dataset.counted) return;
+      el.dataset.counted = "1";
+      const n = Number(el.dataset.count) || 0, dp = Number(el.dataset.dp) || 0, final = el.textContent, t0 = performance.now(), dur = 1600;
+      (function step(now) {
+        const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 4);
+        if (!el.isConnected) return;
+        el.textContent = p < 1 ? (n * e).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp }) : final;
+        if (p < 1) requestAnimationFrame(step);
+      })(t0);
     }
     function countUp() {
       const els = document.querySelectorAll(".lp-figs dd[data-count]");
@@ -1010,6 +1145,8 @@
         if (reduced) return;
         if (name !== page) { page = name; tilted = null; base = null; }
         reveal(name);
+        collect();
+        scrollLinked();
         if (name === "home") countUp();
       },
     };
@@ -1042,7 +1179,7 @@
       window.scrollTo(0, 0);
     }
     render();
-    if (changed && LIVE && S.loaded && (r.name === "market" || r.name === "leaders")) {
+    if (changed && LIVE && S.loaded && (r.name === "market" || r.name === "leaders" || r.name === "home")) {
       try { await loadRouteData(); } catch (e) { console.error(e); }
       render();
     }
