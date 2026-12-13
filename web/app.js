@@ -950,7 +950,7 @@
         close();
         el = document.createElement("div"); el.className = "modal-back";
         el.innerHTML = `<div class="modal pnl-m"><canvas width="${W}" height="${H}"></canvas>
-          <div class="pnl-b"><button class="btn sm" data-p="media">${CARD_IC} Add image or video</button><button class="btn sm" data-p="clear">Remove background</button><span class="sp"></span><button class="btn sm" data-p="copy">Copy</button><button class="btn primary sm" data-p="save">Download</button><button class="btn sm" data-p="x">Close</button></div></div>`;
+          <div class="pnl-b"><button class="btn sm" data-p="media">${CARD_IC} Add image or video</button><button class="btn sm" data-p="clear">Remove background</button><button class="btn sm" data-p="sound" hidden>Sound on</button><span class="sp"></span><button class="btn sm" data-p="copy">Copy</button><button class="btn primary sm" data-p="save">Download</button><button class="btn sm" data-p="x">Close</button></div></div>`;
         document.body.appendChild(el);
         const cv = el.querySelector("canvas");
         const loop = () => { draw(cv, d); raf = requestAnimationFrame(loop); }; document.fonts.ready.then(loop);
@@ -959,12 +959,32 @@
           const b = e.target.closest("[data-p]"); if (!b) return;
           const k = b.dataset.p;
           if (k === "x") close();
-          else if (k === "clear") { if (media && media.pause) media.pause(); media = null; }
+          else if (k === "clear") { if (media && media.pause) media.pause(); media = null; el.querySelector('[data-p="sound"]').hidden = true; el.querySelector('[data-p="save"]').textContent = "Download"; }
+          else if (k === "sound") { if (media && media.play) { media.muted = !media.muted; b.textContent = media.muted ? "Sound off" : "Sound on"; } }
+          else if (k === "save" && media && media.play && window.MediaRecorder) {
+            // record the animated card (with the video's sound unless it is switched off)
+            b.disabled = true; b.textContent = "Recording…";
+            try {
+              const stream = cv.captureStream(30), v = media;
+              if (!v.muted) { try { (v.captureStream ? v.captureStream() : v.mozCaptureStream()).getAudioTracks().forEach((tr) => stream.addTrack(tr)); } catch {} }
+              const type = ["video/mp4;codecs=avc1,mp4a", "video/webm;codecs=vp9,opus", "video/webm"].find((x) => MediaRecorder.isTypeSupported(x)) || "";
+              const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 6e6 } : undefined), chunks = [];
+              rec.ondataavailable = (ev) => ev.data.size && chunks.push(ev.data);
+              const done = new Promise((r) => (rec.onstop = r));
+              v.currentTime = 0; await v.play().catch(() => {}); rec.start();
+              await new Promise((r) => setTimeout(r, Math.min(20, v.duration || 8) * 1000));
+              rec.stop(); await done;
+              const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType })); a.download = "quorum-pnl." + (rec.mimeType.includes("mp4") ? "mp4" : "webm"); a.click();
+            } catch (e) { toast("Recording is not available in this browser.", "", true); }
+            b.disabled = false; b.textContent = "Download video";
+          }
           else if (k === "media") {
             const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*,video/*";
             inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; const url = URL.createObjectURL(f);
-              if (f.type.startsWith("video")) { const v = document.createElement("video"); v.src = url; v.muted = true; v.loop = true; v.playsInline = true; v.play().catch(() => {}); media = v; }
-              else { const im = new Image(); im.src = url; media = im; } };
+              const sb = el.querySelector('[data-p="sound"]'), dl = el.querySelector('[data-p="save"]');
+              if (media && media.pause) media.pause();
+              if (f.type.startsWith("video")) { const v = document.createElement("video"); v.src = url; v.muted = false; v.loop = true; v.playsInline = true; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); sb.textContent = "Sound off"; }); media = v; sb.hidden = false; sb.textContent = "Sound on"; dl.textContent = "Download video"; }
+              else { const im = new Image(); im.src = url; media = im; sb.hidden = true; dl.textContent = "Download"; } };
             inp.click();
           } else {
             draw(cv, d);
@@ -1069,9 +1089,10 @@
           <div class="sp-foot"><div><span>Tradeable balance</span><b class="num">${money(bal)}</b></div><div class="r"><span>Your Quorum wallets</span><a class="sp-pill" href="#/portfolio" data-act="pftab" data-v="wallets">${inEur() ? "" : I.eth}<b class="num">${money(wsum)}</b><em class="dim">${wallets.length}</em></a></div></div>
         </div>
         <div class="card sp-card">
-          <header class="sp-ctabs"><b>${SP.view === "cal" ? "Calendar" : "Realized PnL"}</b>${SP.view === "cal" ? "" : `<span class="num ${pnlCls(realizedR)}">${signed(realizedR)}</span>`}<span class="sp">&nbsp;</span><button class="sp-ib${SP.view === "cal" ? " on" : ""}" data-act="spview" data-v="${SP.view === "cal" ? "pnl" : "cal"}" title="${SP.view === "cal" ? "Show the chart" : "Calendar: PnL day by day"}">${CAL_IC}</button><button class="sp-ib" data-act="pnlcard" data-id="all" title="PnL card">${CARD_IC}</button></header>
-          ${SP.view === "cal" ? calendarHtml(realizedPts) : pnlChart(realizedPts, from)}
+          <header class="sp-ctabs"><b>Realized PnL</b><span class="num ${pnlCls(realizedR)}">${signed(realizedR)}</span><span class="sp">&nbsp;</span><button class="sp-ib${SP.view === "cal" ? " on" : ""}" data-act="spview" data-v="cal" title="Calendar: PnL day by day">${CAL_IC}</button><button class="sp-ib" data-act="pnlcard" data-id="all" title="PnL card">${CARD_IC}</button></header>
+          ${pnlChart(realizedPts, from)}
         </div>
+        ${SP.view === "cal" ? `<div class="cal-over" data-act="calclose"><div class="cal-big" data-act="noop"><header><b>${CAL_IC} Trading calendar</b><span class="sp"></span><button class="sp-ib" data-act="pnlcard" data-id="all" title="PnL card">${CARD_IC}</button><button class="btn sm" data-act="spview" data-v="pnl">Close</button></header>${calendarHtml(realizedPts)}<p class="cal-tip">Click a day to see its trades in Activity. The card icon makes a PnL card for the selected day.</p></div></div>` : ""}
         <div class="card sp-card">
           <header><b>Performance</b><span class="dim">${SP.range === "max" ? "All time" : SP.range}</span></header>
           <dl class="sp-perf">
@@ -2816,9 +2837,11 @@
     async pftab(el) { S.pfTab = el.dataset.v; LS.set("callit.pftab", S.pfTab); if (route().name !== "portfolio") { location.hash = "#/portfolio"; return; } smooth(render); try { await loadRouteData(false); } catch (e) { console.error(e); } if (route().name === "portfolio") render(); },
     pfwallets() { S.pfTab = "wallets"; LS.set("callit.pftab", "wallets"); S.ui.menu = false; renderBar(route()); if (route().name === "portfolio") render(); },
     pfrange(el) { SP.range = el.dataset.v; LS.set("callit.pfrange", SP.range); render(); },
-    sptab(el) { SP.tab = el.dataset.v; smooth(render); },
+    sptab(el) { SP.tab = el.dataset.v; render(); },
     pnlcard(el) { const d = SP.cards && SP.cards.get(el.dataset.id); if (d) PnlCard.open(d); },
-    spview(el) { SP.view = el.dataset.v; smooth(render); },
+    noop() {},
+    calclose(el) { SP.view = "pnl"; render(); },
+    spview(el) { SP.view = el.dataset.v; render(); },
     spmonth(el) { SP.month = Math.min(0, (SP.month || 0) + Number(el.dataset.v)); render(); },
     spday(el) { SP.day = SP.day === el.dataset.v ? "" : el.dataset.v; render(); },
     curswap() { S.cur = S.cur === "EUR" ? "ETH" : "EUR"; LS.set("callit.cur", S.cur); if (S.cur === "EUR" && !S.eur) refreshUsd(); render(); },

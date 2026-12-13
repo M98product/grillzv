@@ -1371,3 +1371,18 @@ b, strong, th { font-weight: 600; }
 .pnl-b { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pnl-b .sp { flex: 1; }
 .ad-card code.addr { white-space: pre-line; }
+.cal-over { position: fixed; inset: 0; z-index: 150; background: rgba(0,0,0,.6); display: grid; place-items: center; }
+.cal-big { width: min(1080px, 92vw); background: #0d0e13; border: 1px solid #ffffff24; border-radius: 12px; padding: 18px 20px 16px; box-shadow: 0 40px 120px #000; }
+.cal-big > header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cal-big > header b { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; }
+.cal-big .sp { flex: 1; }
+.cal-big .cal { padding: 0; gap: 10px; }
+.cal-big .cal-h { font-size: 16px; }
+.cal-big .cal-w i { font-size: 12px; }
+.cal-big .cal-w, .cal-big .cal-g { gap: 8px; }
+.cal-big .cal-g { grid-auto-rows: 92px; }
+.cal-big .cal-d { font-size: 13px; padding: 10px 12px; border-radius: 9px; }
+.cal-big .cal-d b { font-size: 12px; color: #a9abb8; font-weight: 500; }
+.cal-big .cal-d b::after { content: " trades"; }
+.cal-big .cal-d em { font-size: 17px; font-weight: 600; }
+.cal-tip { margin: 12px 0 0; font-size: 12px; color: #777a8c; }
