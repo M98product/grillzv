@@ -39,7 +39,7 @@ window.GRILLZV_CONFIG = {
 
   // XP rewards vault: users claim ETH for their points (deployed from the Admin tab). Empty = not live yet.
   vault: {
-    4663: "",
+    4663: "0x6166B9C58a177EDac9c2CA498A78d36DF269cA75",
   },
 
   // Public address of the site, used in referral links.

@@ -1352,3 +1352,12 @@ b, strong, th { font-weight: 600; }
 .ask { border-radius: 12px !important; border-width: 1px !important; }
 .ask .btn, .ask button { border-radius: 8px !important; }
 .ca-bar { border-radius: 10px; }
+.calc { display: grid !important; gap: 8px; margin-top: 10px; padding: 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--sunk); }
+.calc h5 { margin: 0; font-size: 12px; font-weight: 500; color: var(--soft); display: flex; align-items: center; gap: 6px; }
+.calc h5 em { font-style: normal; font-size: 10px; margin-left: auto; padding: 2px 7px; border-radius: 5px; background: #2fe39a1f; color: #2fe39a; }
+.calc-r { display: flex !important; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; }
+.calc-r.win { background: #2fe39a12; } .calc-r.lose { background: #ff5c7c12; }
+.calc-r span { font-size: 13px; } .calc-r p { margin: 0; text-align: right; }
+.calc-r p > b { font-size: 16px; font-weight: 600; } .calc-r.win p > b { color: var(--up, #2fe39a); } .calc-r.lose p > b { color: var(--down, #ff5c7c); }
+.calc-r i { font-style: normal; font-size: 11px; color: var(--dim); } .calc-r small { display: block; font-size: 11px; color: var(--dim); }
+.calc-n { font-size: 11px; color: var(--dim); display: block !important; }

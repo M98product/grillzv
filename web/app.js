@@ -1593,7 +1593,9 @@
     if (!LIVE || document.hidden) return refreshNet();
     try {
       const [info, feed] = await Promise.all([api.loadInfo(), api.loadFeed(200)]);
+      const moved = info.totalTrades !== S.info.totalTrades;
       S.info = { ...S.info, accountCount: info.accountCount, totalTrades: info.totalTrades, totalVolume: info.totalVolume };
+      if (moved && !S.busy && (route().name === "market" || route().name === "markets")) return refresh();
       S.nActive = activeCount(feed);
     } catch {}
     refreshNet();
@@ -1933,6 +1935,16 @@
           <div><span>${t("sharesOut")}</span><b class="num">${fmtShares(q.shares)}</b></div>
           <div><span>${t("feeLine")} (${m.feeBps / 100}%)</span><b class="num">${fmtEth(q.fee, 5)} ETH</b></div>
           <div class="big"><span>${t("toWin", { side: sideName })}</span><b class="num">${fmtEth(q.shares, 4)} ETH <small>(+${profit.toFixed(0)}%)</small></b></div>`;
+        // outcome calculator: what this trade (and your whole position) pays in each case, at the live price
+        const other = isYes ? t("no") : t("yes"), gain = q.shares - amt;
+        const eur = (w) => (S.eur ? ` <i>≈ ${(Number(ethers.formatEther(w < 0n ? -w : w)) * S.eur).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} €</i>` : "");
+        const hy = pos ? pos.yes : 0n, hn = pos ? pos.no : 0n;
+        const allWin = (isYes ? hy : hn) + q.shares, allLose = isYes ? hn : hy;
+        rows += `<div class="calc"><h5>${I.spark || ""} If you buy now <em>live</em></h5>
+          <div class="calc-r win"><span>If <b>${sideName}</b> wins</span><p><b class="num">+${fmtEth(gain > 0n ? gain : 0n, 4)} ETH</b>${eur(gain)}<small>you receive ${fmtEth(q.shares, 4)} ETH</small></p></div>
+          <div class="calc-r lose"><span>If <b>${other}</b> wins</span><p><b class="num">-${fmtEth(amt, 4)} ETH</b>${eur(amt)}<small>you lose your stake</small></p></div>
+          ${hy > 0n || hn > 0n ? `<div class="calc-n">With the shares you already hold: ${sideName} wins → you receive <b class="num">${fmtEth(allWin, 4)} ETH</b> · ${other} wins → <b class="num">${fmtEth(allLose, 4)} ETH</b></div>` : ""}
+          <div class="calc-n">Break-even: ${sideName} must be more likely than <b class="num">${(Number((amt * 10000n) / (q.shares || 1n)) / 100).toFixed(1)}%</b>. Updates with every trade.</div></div>`;
         if (q.shares === 0n) { label = t("tooSmall"); disabled = true; }
         else if (S.account && amt > S.eth) { label = t("insufficient"); disabled = true; }
         else if (byteLen(u.take.trim()) > 140) { label = t("takeLong"); disabled = true; }
