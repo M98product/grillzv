@@ -558,7 +558,7 @@
       </section>
     </div>`;
   }
-  const wlPaint = () => { if (route().name === "wallets") render(); };
+  const wlPaint = () => { if (route().name === "portfolio") render(); };
   async function wlTransfer() {
     const dst = WL.dst || WL.dstIn.trim();
     if (!isAddr(dst)) throw new Error("Destination address is not valid.");
@@ -596,6 +596,311 @@
     S.positions = new Map(); S.eth = 0n; S.creatorFees = 0n; S.rwAt = 0;
     toast("Trading with " + wlName(a));
     await refresh();
+  }
+
+  // ═════════════════════════════ admin ═════════════════════════════
+  // Shown only to the wallet whose account ID is `admin` in config.js. Every change is a transaction that the
+  // rewards contract accepts only from its owner, so hiding the tab is not what protects it.
+  const ADMIN_ID = String(CFG.admin || "");
+  const HUB_OLD = (CFG.hubOld || {})[CHAIN_ID] || "";
+  const isAdmin = () => !!(ADMIN_ID && S.account && idOf(S.account) === ADMIN_ID);
+  const AD = { list: null, q: "", sel: null, det: null, owner: null, v2: null, busy: "", at: 0, imp: null };
+  async function loadAdmin(force) {
+    if (!LIVE || !S.loaded) return;
+    if (!force && AD.list && Date.now() - AD.at < 30000) return;
+    if (hubRead) { try { AD.owner = await hubRead.owner(); AD.v2 = true; } catch { AD.v2 = false; AD.owner = null; } S.hubV2 = AD.v2; }
+    const n = S.info.accountCount || 0;
+    const [addrs, stats] = n ? await Promise.all([api.loadAddrs(0, n), api.loadLeaders(n)]) : [[], []];
+    const st = new Map(stats.map((x) => [x.addr.toLowerCase(), x]));
+    // wallets that only picked a username (never traded) come from the rewards contract's events
+    let extra = [];
+    if (hubRead) {
+      try { const c = new ethers.Contract(HUB, HUB_ABI, netProvider); extra = (await c.queryFilter(c.filters.NameSet(), 0, "latest")).map((l) => l.args[0]); } catch {}
+    }
+    const seen = new Set(addrs.map((a) => a.toLowerCase()));
+    const all = [...addrs, ...extra.filter((a) => !seen.has(a.toLowerCase()) && seen.add(a.toLowerCase()))];
+    const prof = [];
+    for (let i = 0; i < all.length; i += 25) prof.push(...(await Promise.all(all.slice(i, i + 25).map((a) => (hubRead ? Promise.all([hubRead.profileOf(a).catch(() => null), boostOf(a), AD.v2 ? hubRead.bonusXp(a).then(Number).catch(() => 0) : 0]) : [null, 0, 0])))));
+    AD.list = all.map((a, i) => {
+      const s0 = st.get(a.toLowerCase()) || { trades: 0, volume: 0n, marketsCreated: 0, creatorEarned: 0n, creatorVolume: 0n };
+      const [p, boost, bonus] = prof[i];
+      const xp = p ? Number(p.xp) : 0;
+      return { addr: a, order: i + 1, name: p ? p.name : "", refs: p ? Number(p.referrals) : 0, referrer: p ? p.referrer : "", xp, boost, bonus, rank: rankOfXp(xp), ...s0, onChain: i < addrs.length };
+    }).reverse();
+    for (const x of AD.list) if (x.name) S.names.set(x.addr.toLowerCase(), x.name);
+    AD.at = Date.now();
+    if (AD.sel) await loadAdminDetail(AD.sel);
+  }
+  async function loadAdminDetail(a) {
+    const [acc, bal] = await Promise.all([api.loadAccount(a, S.markets.length), netProvider.getBalance(a)]);
+    AD.det = { addr: a, bal, positions: acc.positions, creatorFees: acc.creatorFees };
+  }
+  const adminCan = () => AD.v2 && AD.owner && same(AD.owner, S.account);
+  function adminMarketsHtml() {
+    if (!isOwner()) return "";
+    const waiting = S.markets.filter((m) => statusOf(m) === "closed");
+    return `<div class="ad-card"><h3>Markets</h3>
+      <div class="ad-kv"><span>Protocol fees</span><b class="num">${fmtEth(S.info.protocolFees, 5)} ETH</b><button class="btn sm" data-act="wproto" ${S.info.protocolFees === 0n || S.busy ? "disabled" : ""}>${t("withdraw")}</button></div>
+      <h4>${t("toResolve")}</h4>
+      ${waiting.length ? waiting.map((m) => `<a class="ad-q" href="#/market/${m.id}">${esc(m.question)}<span class="dim">${t("ended")} ${fmtDate(m.closeTime)}</span></a>`).join("") : `<p class="soft">${t("nothingToResolve")}</p>`}</div>`;
+  }
+  function adminSetupHtml() {
+    if (!S.hub.on) return `<div class="ad-card warn"><h3>Rewards contract</h3><p>No rewards contract is set in config.js.</p></div>`;
+    if (AD.v2 === null) return "";
+    if (!AD.v2) {
+      const d = S.hubDep;
+      return `<div class="ad-card warn"><h3>Turn on admin controls</h3>
+        <p>Your current rewards contract (${short(HUB)}) was deployed before admin controls existed, so XP, rewards and usernames can't be changed on it. Deploy the new version once: it gives your wallet those controls. Then copy its address into <code>hub</code> in config.js (or send it to me) and import the existing profiles here.</p>
+        ${d.address ? `<code class="addr">${esc(d.address)}</code><div class="l-row"><button class="btn primary sm" data-act="copyv" data-v="${esc(d.address)}">${t("copy")}</button></div>`
+          : `<button class="btn primary sm" data-act="deployhub" ${d.busy ? "disabled" : ""}>${d.busy ? "Deploying…" : "Deploy rewards contract v2"}</button>`}
+        ${d.err ? `<p class="err">${esc(d.err)}</p>` : ""}</div>`;
+    }
+    if (!adminCan()) return `<div class="ad-card warn"><h3>Not the owner</h3><p>The rewards contract belongs to ${short(AD.owner)}. Switch to that wallet to edit XP, rewards and usernames.</p></div>`;
+    if (HUB_OLD && !same(HUB_OLD, HUB) && !LS.get("callit.imported." + HUB.toLowerCase())) {
+      return `<div class="ad-card"><h3>Import old profiles</h3><p>Copy usernames and referrals from the previous rewards contract (${short(HUB_OLD)}) into this one.</p>
+        <button class="btn primary sm" data-act="adimport" ${AD.busy ? "disabled" : ""}>${AD.busy === "import" ? "Importing…" : "Import profiles"}</button>${AD.imp ? `<p class="soft">${esc(AD.imp)}</p>` : ""}</div>`;
+    }
+    return "";
+  }
+  function adminDetailHtml() {
+    const a = AD.sel; if (!a) return `<div class="ad-empty">${WI.to}<span>Pick someone on the left to see their portfolio and edit their XP, rewards and username.</span></div>`;
+    const x = (AD.list || []).find((y) => same(y.addr, a)) || { addr: a, xp: 0, rank: 0, boost: 0, bonus: 0, name: "", refs: 0, trades: 0, volume: 0n, marketsCreated: 0, creatorEarned: 0n };
+    const d = AD.det && same(AD.det.addr, a) ? AD.det : null;
+    let pos = '<div class="skel" style="height:120px"></div>';
+    if (d) {
+      const rows = [...d.positions.entries()].map(([id, p]) => { const m = marketById(id); if (!m) return ""; const v = positionValue(m, p); return `<tr><td><a class="lnk" href="#/market/${id}">${esc(m.question)}</a></td><td>${p.yes > 0n ? `<span class="tag yes">Yes</span> <span class="num">${fmtShares(p.yes)}</span>` : ""} ${p.no > 0n ? `<span class="tag no">No</span> <span class="num">${fmtShares(p.no)}</span>` : ""}</td><td class="r num">${fmtEth(v, 4)} ETH</td><td>${statusTag(m) || `<span class="tag">${t("open")}</span>`}</td></tr>`; }).join("");
+      pos = rows ? `<table class="tb"><thead><tr><th>Market</th><th>Shares</th><th class="r">Value</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="soft">No open positions.</p>`;
+    }
+    const can = adminCan(), dis = !can || AD.busy ? "disabled" : "";
+    const pts = Math.round(pointsOf(x.xp) * (1 + x.boost / 100));
+    return `<div class="ad-det">
+      <div class="ad-who">${avatar(a, 52)}<div><b>${x.name ? "@" + esc(x.name) : short(a)}</b><div class="ad-notches">${notch("ID", idOf(a), "copyv", idOf(a), "Copy ID")}${notch("Address", short(a), "copyv", a, t("copy"))}<a class="btn sm" href="${esc(addrUrl(a))}" target="_blank" rel="noopener">Explorer ↗</a></div></div></div>
+      <div class="ad-stats">
+        <div><span>Balance</span><b class="num">${d ? fmtEth(d.bal, 4) : "…"} ETH</b></div>
+        <div><span>Rank</span><b>${rankTag(x.rank)}</b></div>
+        <div><span>XP</span><b class="num">${x.xp.toLocaleString("en-US")}</b>${x.bonus ? `<em class="num">incl. +${x.bonus.toLocaleString("en-US")} admin</em>` : ""}</div>
+        <div><span>Points</span><b class="num">${pts.toLocaleString("en-US")}</b><em class="num">${multOf(x.rank, x.boost)}X${x.boost ? ` (boost +${x.boost}%)` : ""}</em></div>
+        <div><span>Trades</span><b class="num">${x.trades}</b></div>
+        <div><span>Volume</span><b class="num">${fmtEth(x.volume, 3)} ETH</b></div>
+        <div><span>Questions</span><b class="num">${x.marketsCreated}</b></div>
+        <div><span>Creator earned</span><b class="num">${fmtEth(x.creatorEarned, 4)} ETH</b></div>
+        <div><span>Referrals</span><b class="num">${x.refs}</b></div>
+      </div>
+      <div class="ad-edit">
+        <form class="ad-f" data-adf="name"><label>Username</label><div><input id="ad-name" name="v" value="${esc(x.name)}" placeholder="a-z 0-9 _ (3 to 16)" ${dis}><button class="btn primary sm" ${dis}>Save</button>${x.name ? `<button type="button" class="btn sm" data-act="adclear" ${dis}>Remove</button>` : ""}</div></form>
+        <form class="ad-f" data-adf="xp"><label>Add XP</label><div><input id="ad-xp" name="v" inputmode="numeric" placeholder="500" ${dis}><button class="btn primary sm" ${dis}>Add</button><button type="button" class="btn sm" data-act="adresetxp" ${dis || (!x.bonus ? "disabled" : "")}>Reset admin XP</button></div></form>
+        <form class="ad-f" data-adf="boost"><label>Reward boost (extra %, 0 to 1000)</label><div><input id="ad-boost" name="v" inputmode="numeric" value="${x.boost || ""}" placeholder="50" ${dis}><button class="btn primary sm" ${dis}>Save</button></div></form>
+        ${!can ? `<p class="soft">Editing needs the rewards contract v2 and its owner wallet (see the box on the left).</p>` : AD.busy ? `<p class="soft">Waiting for the transaction…</p>` : ""}
+      </div>
+      <h4>Portfolio</h4>${pos}
+    </div>`;
+  }
+  function pageAdmin() {
+    if (!isAdmin()) return `<div class="wrap"><div class="empty"><b>Not available</b></div></div>`;
+    const q = AD.q.toLowerCase().trim();
+    const list = (AD.list || []).filter((x) => !q || x.addr.toLowerCase().includes(q) || (x.name || "").toLowerCase().includes(q) || idOf(x.addr).includes(q));
+    const rows = list.map((x) => `<div class="ad-row${same(x.addr, AD.sel) ? " sel" : ""}" data-act="adpick" data-v="${x.addr}">
+        <span class="num dim">#${x.order}</span>
+        <span class="ad-u">${avatar(x.addr, 26)}<span><b>${x.name ? "@" + esc(x.name) : short(x.addr)}</b><i class="num">ID ${idOf(x.addr)}</i></span></span>
+        <span>${rankTag(x.rank, 12)}</span>
+        <span class="r num">${x.xp.toLocaleString("en-US")}</span>
+        <span class="r num">${x.trades}</span>
+        <span class="r num">${fmtEth(x.volume, 3)}</span>
+        <span class="r num">${x.marketsCreated}</span>
+      </div>`).join("");
+    return `<div class="ad-page">
+      <section class="ad-left">
+        <header class="wl-bar"><h2>People <span class="num dim">${AD.list ? AD.list.length : "…"}</span></h2><span class="sp"></span>
+          <label class="col-search wl-search">${I.search}<input id="ad-q" data-adq="1" placeholder="Name, address or ID" value="${esc(AD.q)}" autocomplete="off"></label>
+          <button class="btn sm" data-act="adreload">${AD.list ? "Refresh" : "Loading…"}</button></header>
+        ${adminSetupHtml()}
+        <div class="ad-th"><span>Joined</span><span>User</span><span>Rank</span><span class="r">XP</span><span class="r">Trades</span><span class="r">Volume</span><span class="r">Questions</span></div>
+        <div class="ad-rows">${AD.list == null ? '<div class="skel" style="height:300px;margin:12px"></div>' : rows || `<p class="wl-none">${q ? "No match." : "Nobody yet."}</p>`}</div>
+        ${adminMarketsHtml()}
+      </section>
+      <section class="ad-right">${adminDetailHtml()}</section>
+    </div>`;
+  }
+  async function adminTx(label, method, args, after) {
+    if (!adminCan()) throw new Error("Only the rewards contract owner can do this.");
+    AD.busy = label; render();
+    try { await Hub.send(method, args); toast("Saved on-chain"); if (after) after(); }
+    finally { AD.busy = ""; await loadAdmin(true); S.rwAt = 0; render(); }
+  }
+  async function adminImport() {
+    const old = new ethers.Contract(HUB_OLD, HUB_ABI, netProvider);
+    AD.busy = "import"; AD.imp = "Reading the old contract…"; render();
+    try {
+      let cands = (AD.list || []).map((x) => x.addr);
+      try { cands = [...new Set([...cands, ...(await old.queryFilter(old.filters.NameSet(), 0, "latest")).map((l) => l.args[0])])]; } catch {}
+      const profs = await Promise.all(cands.map((a) => old.profileOf(a).catch(() => null)));
+      const rows = cands.map((a, i) => ({ a, p: profs[i] })).filter((x) => x.p && (x.p.name || x.p.referrer !== ethers.ZeroAddress));
+      // referrers first so referral counts are rebuilt in order
+      for (let i = 0; i < rows.length; i += 40) {
+        const b = rows.slice(i, i + 40);
+        AD.imp = `Importing ${Math.min(i + 40, rows.length)} of ${rows.length}…`; render();
+        await Hub.send("importProfiles", [b.map((x) => x.a), b.map((x) => x.p.name), b.map((x) => x.p.referrer)]);
+      }
+      LS.set("callit.imported." + HUB.toLowerCase(), "1");
+      toast(`Imported ${rows.length} profiles`);
+      AD.imp = "";
+    } finally { AD.busy = ""; await loadAdmin(true); render(); }
+  }
+
+  // ═════════════════════════════ portfolio: spot ═════════════════════════════
+  // Everything here is rebuilt from your on-chain trades (latest 400 per market) and claims.
+  const SP = { for: null, at: 0, trades: [], claims: [], range: LS.get("callit.pfrange") || "7d", tab: "active" };
+  const RANGE = { "1d": 86400, "7d": 7 * 86400, "30d": 30 * 86400, max: Infinity };
+  const toE = (w) => Number(ethers.formatEther(w || 0n));
+  async function loadSpot(force) {
+    if (!S.account || !S.loaded) return;
+    if (!force && SP.for === S.account && Date.now() - SP.at < 30000) return;
+    const who = S.account;
+    const ms = S.markets.filter((m) => m.tradeCount > 0);
+    const lists = await Promise.all(ms.map((m) => api.loadTrades(m.id, m.tradeCount).then((xs) => xs.filter((x) => same(x.trader, who)).map((x) => ({ ...x, marketId: m.id }))).catch(() => [])));
+    let claims = [];
+    try {
+      const c = new ethers.Contract(ADDRESS, ABI, netProvider);
+      const logs = await c.queryFilter(c.filters.Claimed(null, who), 0, "latest");
+      claims = await Promise.all(logs.map(async (l) => { const b = await netProvider.getBlock(l.blockNumber); return { marketId: Number(l.args[0]), eth: l.args[2], time: b ? b.timestamp : 0, hash: l.transactionHash }; }));
+    } catch (e) { console.warn("claims", e); }
+    if (who !== S.account) return;
+    SP.trades = lists.flat().sort((a, b) => a.time - b.time); SP.claims = claims; SP.for = who; SP.at = Date.now();
+  }
+  // per market: bought, sold, realized and remaining cost, using average cost per side
+  function spotBook() {
+    const book = new Map(), realizedPts = [];
+    const get = (id) => { if (!book.has(id)) book.set(id, { id, bought: 0, sold: 0, claimed: 0, realized: 0, cost: { yes: 0, no: 0 }, sh: { yes: 0, no: 0 }, first: 0, last: 0, buys: 0, sells: 0 }); return book.get(id); };
+    for (const x of SP.trades) {
+      const b = get(x.marketId), side = x.isYes ? "yes" : "no", eth = toE(x.eth), sh = toE(x.shares);
+      if (!b.first) b.first = x.time; b.last = x.time;
+      if (x.isBuy) { b.bought += eth; b.cost[side] += eth; b.sh[side] += sh; b.buys++; }
+      else {
+        const avg = b.sh[side] > 0 ? b.cost[side] / b.sh[side] : 0, out = Math.min(b.cost[side], avg * sh), r = eth - out;
+        b.sold += eth; b.cost[side] -= out; b.sh[side] = Math.max(0, b.sh[side] - sh); b.realized += r; b.sells++;
+        realizedPts.push({ time: x.time, v: r });
+      }
+    }
+    for (const c of SP.claims) {
+      const b = get(c.marketId), eth = toE(c.eth), cost = b.cost.yes + b.cost.no, r = eth - cost;
+      b.claimed += eth; b.realized += r; b.cost = { yes: 0, no: 0 }; b.last = Math.max(b.last, c.time);
+      realizedPts.push({ time: c.time, v: r });
+    }
+    const rows = [];
+    for (const b of book.values()) {
+      const m = marketById(b.id); if (!m) continue;
+      const pos = S.positions.get(b.id) || { yes: 0n, no: 0n };
+      const value = toE(m.outcome === 0 ? positionValue(m, pos) : claimableOf(m, pos, S.account));
+      const left = b.cost.yes + b.cost.no;
+      const unreal = (pos.yes > 0n || pos.no > 0n) ? value - left : 0;
+      const pnl = b.realized + unreal, pctv = b.bought > 0 ? (pnl / b.bought) * 100 : 0;
+      rows.push({ ...b, m, pos, value, unreal, pnl, pct: pctv, open: pos.yes > 0n || pos.no > 0n });
+    }
+    return { rows: rows.sort((a, b) => b.last - a.last), realizedPts: realizedPts.sort((a, b) => a.time - b.time) };
+  }
+  const money = (eth, dp = 4) => { const u = S.usd ? eth * S.usd : null; return u != null ? "$" + (Math.abs(u) >= 1000 ? (u / 1000).toFixed(1) + "K" : u.toFixed(2)) : (+eth.toFixed(dp)).toString() + " ETH"; };
+  const signed = (eth) => (eth > 0 ? "+" : eth < 0 ? "-" : "") + money(Math.abs(eth));
+  const pnlCls = (v) => (v > 1e-12 ? "up" : v < -1e-12 ? "down" : "dim");
+  function pnlChart(pts, from) {
+    const now = nowS(), start = from === -Infinity ? (pts.length ? pts[0].time - 3600 : now - 86400) : from;
+    let acc = 0; const series = [[start, 0]];
+    for (const p of pts) { if (p.time < start) { acc += p.v; series[0][1] = acc; continue; } acc += p.v; series.push([p.time, acc]); }
+    series.push([now, acc]);
+    const W = 760, H = 220, xs = series.map((p) => p[0]), ys = series.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 1), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), span = hi - lo || 1;
+    const X = (x) => ((x - x0) / (x1 - x0)) * W, Y = (y) => H - 12 - ((y - lo) / span) * (H - 24);
+    let d = ""; series.forEach(([x, y], i) => { d += (i ? `H${X(x).toFixed(1)}V${Y(y).toFixed(1)}` : `M${X(x).toFixed(1)} ${Y(y).toFixed(1)}`); });
+    const up = acc >= 0, col = up ? "var(--up, #20c35a)" : "var(--down, #f2547d)";
+    return `<svg class="sp-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="#2a2d33" stroke-dasharray="3 4"/><path d="${d}V${Y(0)}H0Z" fill="${col}" opacity=".08"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  function heatmap() {
+    const now = nowS(), grid = Array.from({ length: 7 }, () => new Array(24).fill(0));
+    for (const x of SP.trades) if (now - x.time < 7 * 86400) { const d = new Date(x.time * 1000); grid[(d.getDay() + 6) % 7][d.getHours()]++; }
+    const max = Math.max(1, ...grid.flat()), nd = new Date(), cd = (nd.getDay() + 6) % 7, ch = nd.getHours();
+    return `<div class="sp-heat"><div class="sp-hd">${["M", "T", "W", "T", "F", "S", "S"].map((l) => `<i>${l}</i>`).join("")}</div><div class="sp-hg">${grid.map((row, r) => row.map((v, h) => `<i class="${r === cd && h === ch ? "now" : ""}" style="--a:${v ? 0.25 + (v / max) * 0.75 : 0}" title="${v} trade${v === 1 ? "" : "s"}"></i>`).join("")).join("")}</div><div class="sp-hx"><span>12a</span><span>6a</span><span>12p</span><span>6p</span></div></div>`;
+  }
+  function pageSpot() {
+    if (!S.loaded || S.accFor !== S.account || SP.for !== S.account) return `<div class="sp-grid">${'<div class="skel" style="height:260px"></div>'.repeat(3)}</div><div class="skel" style="height:360px;margin-top:12px"></div>`;
+    const { rows, realizedPts } = spotBook(), span = RANGE[SP.range], from = span === Infinity ? -Infinity : nowS() - span;
+    const open = rows.filter((r) => r.open), hist = rows.filter((r) => !r.open);
+    const posVal = open.reduce((a, r) => a + r.value, 0), unreal = open.reduce((a, r) => a + r.unreal, 0), bal = toE(S.eth);
+    const inR = (t0) => t0 >= from;
+    const realizedR = realizedPts.filter((p) => inR(p.time)).reduce((a, p) => a + p.v, 0);
+    const txR = SP.trades.filter((x) => inR(x.time)), buys = txR.filter((x) => x.isBuy).length, sells = txR.length - buys;
+    const bucket = [0, 0, 0, 0, 0];
+    for (const r of rows) if (r.bought > 0 && r.last >= from) { const p = r.pct; bucket[p > 500 ? 0 : p > 200 ? 1 : p >= 0 ? 2 : p >= -50 ? 3 : 4]++; }
+    const nb = bucket.reduce((a, b) => a + b, 0) || 1;
+    const bl = [[">500%", "#16c784"], ["200% ~ 500%", "#3cd68c"], ["0% ~ 200%", "#7fe0ae"], ["0% ~ -50%", "#f08aa3"], ["< -50%", "#f2547d"]];
+    const wallets = Vault.list().filter((w) => !w.archived), wsum = wallets.reduce((a, w) => a + toE(WL.bal.get(w.addr.toLowerCase()) || 0n), 0);
+    const ranges = ["1d", "7d", "30d", "max"].map((k) => `<button data-act="pfrange" data-v="${k}" aria-pressed="${SP.range === k}">${k === "max" ? "Max" : k}</button>`).join("");
+    const age = (t0) => (t0 ? ago(t0) : "—");
+    const mkCell = (m) => `<a class="sp-mk" href="#/market/${m.id}">${thumb(m, "sp-th")}<span><b>${esc(m.question)}</b><i>${statusTag(m) || `<span class="tag">${t("open")}</span>`}</i></span></a>`;
+    const owed = (r) => (r.m.outcome !== 0 && claimableOf(r.m, r.pos, S.account) > 0n);
+    const posRows = (list) => list.map((r) => `<tr>
+        <td>${mkCell(r.m)}</td>
+        <td class="num"><b class="up">${money(r.bought)}</b><i>${r.buys} buy${r.buys === 1 ? "" : "s"}</i></td>
+        <td class="num"><b class="down">${money(r.sold + r.claimed)}</b><i>${r.sells} sell${r.sells === 1 ? "" : "s"}${r.claimed ? " · claimed" : ""}</i></td>
+        ${r.open ? `<td class="num"><b>${money(r.value)}</b><i>${fmtShares(r.pos.yes) !== "0" && r.pos.yes > 0n ? `Yes ${fmtShares(r.pos.yes)}` : ""} ${r.pos.no > 0n ? `No ${fmtShares(r.pos.no)}` : ""}</i></td>` : ""}
+        <td class="num"><b class="${pnlCls(r.pnl)}">${signed(r.pnl)} <span>(${r.pct >= 0 ? "+" : ""}${r.pct.toFixed(2)}%)</span></b></td>
+        <td class="num"><b>${age(r.first)}</b><i>last tx ${age(r.last)}</i></td>
+        <td class="r">${owed(r) ? `<button class="btn primary sm" data-act="claim" data-id="${r.id}" ${S.busy ? "disabled" : ""}>${t("toClaim")}</button>` : `<a class="sp-ib" href="#/market/${r.id}" title="${t("view")}">${WI.to}</a>`}</td>
+      </tr>`).join("");
+    const mine = S.markets.filter((m) => same(m.creator, S.account)).reverse();
+    let left;
+    if (SP.tab === "mine") left = mine.length ? `<table class="tb sp-tb"><thead><tr><th>Question</th><th class="r">Yes</th><th class="r">Volume</th><th class="r">Traders' trades</th><th>Status</th></tr></thead><tbody>${mine.map((m) => `<tr><td>${mkCell(m)}</td><td class="r num">${pct(m.priceYes)}</td><td class="r num">${fmtEth(m.volume, 3)} ETH</td><td class="r num">${m.tradeCount}</td><td>${statusTag(m) || `<span class="tag">${t("open")}</span>`}</td></tr>`).join("")}</tbody></table>` : `<p class="sp-none">${t("noMyMarkets")}</p>`;
+    else {
+      const list = SP.tab === "active" ? open : hist;
+      left = list.length ? `<table class="tb sp-tb"><thead><tr><th>Market</th><th>Bought</th><th>Sold</th>${SP.tab === "active" ? "<th>Value</th>" : ""}<th>PnL</th><th>Opened</th><th class="r">Action</th></tr></thead><tbody>${posRows(list)}</tbody></table>`
+        : `<p class="sp-none">${SP.tab === "active" ? t("noPositions") : "No closed positions yet."} <a class="lnk" href="#/markets">${t("explore")} →</a></p>`;
+    }
+    const acts = [...SP.trades.map((x) => ({ ...x, kind: x.isBuy ? "Buy" : "Sell" })), ...SP.claims.map((c) => ({ ...c, kind: "Claim" }))].filter((x) => inR(x.time)).sort((a, b) => b.time - a.time).slice(0, 80);
+    const actRows = acts.map((x) => { const m = marketById(x.marketId); if (!m) return ""; return `<tr>
+        <td><b class="${x.kind === "Sell" ? "down" : "up"}">${x.kind}</b></td>
+        <td>${mkCell(m)}</td>
+        <td class="num">${x.kind === "Claim" ? "—" : `<span class="tag ${x.isYes ? "yes" : "no"}">${x.isYes ? "Yes" : "No"}</span>`}</td>
+        <td class="num">${I.eth} ${fmtEth(x.eth, 4)}</td>
+        <td class="num">${x.priceYes != null ? pct(x.isYes ? x.priceYes : WAD - x.priceYes) : "—"}</td>
+        <td class="num dim">${ago(x.time)}</td>
+        <td class="r">${x.hash ? `<a class="sp-ib" href="${esc(txUrl(x.hash))}" target="_blank" rel="noopener" title="Explorer">↗</a>` : `<a class="sp-ib" href="#/market/${m.id}" title="${t("view")}">${WI.to}</a>`}</td></tr>`; }).join("");
+    const realizedAll = realizedPts.reduce((a, p) => a + p.v, 0);
+    return `
+      <div class="sp-sub"><span class="sp-pill">${I.eth}<b class="num">${fmtEth(S.eth, 4)}</b></span><span class="sp-pill" title="Open positions">${MI.bets}<b class="num">${open.length}</b></span><span class="sp">&nbsp;</span><div class="sp-range">${ranges}</div></div>
+      <div class="sp-grid">
+        <div class="card sp-card">
+          <header><b>Balance</b><span class="dim">${S.usd ? "USD" : "ETH"}</span></header>
+          <div class="sp-bal">
+            <div><span>Total value</span><b class="num big">${money(bal + posVal)}</b><span>Unrealized PnL</span><b class="num ${pnlCls(unreal)}">${signed(unreal)}</b></div>
+            ${heatmap()}
+          </div>
+          <div class="sp-foot"><div><span>Tradeable balance</span><b class="num">${money(bal)}</b></div><div class="r"><span>Your Callit wallets</span><a class="sp-pill" href="#/portfolio" data-act="pftab" data-v="wallets">${I.eth}<b class="num">${wsum.toFixed(4)}</b><em class="dim">${wallets.length}</em></a></div></div>
+        </div>
+        <div class="card sp-card">
+          <header><b>Realized PnL</b><span class="num ${pnlCls(realizedR)}">${signed(realizedR)}</span></header>
+          ${pnlChart(realizedPts, from)}
+        </div>
+        <div class="card sp-card">
+          <header><b>Performance</b><span class="dim">${SP.range === "max" ? "All time" : SP.range}</span></header>
+          <dl class="sp-perf">
+            <div><dt>Total PnL</dt><dd class="num ${pnlCls(realizedR + unreal)}">${signed(realizedR + unreal)}</dd></div>
+            <div><dt>Realized PnL</dt><dd class="num ${pnlCls(realizedR)}">${signed(realizedR)}</dd></div>
+            <div><dt>TXNS</dt><dd class="num"><span class="up">${buys}</span> / <span class="down">${sells}</span></dd></div>
+            <div><dt>Creator fees</dt><dd class="num">${fmtEth(S.creatorFees, 5)} ETH ${S.creatorFees > 0n ? `<button class="btn sm" data-act="wcreator" ${S.busy ? "disabled" : ""}>${t("withdraw")}</button>` : ""}</dd></div>
+          </dl>
+          <ul class="sp-dist">${bl.map(([l, c], i) => `<li><i style="background:${c}"></i>${l}<b class="num">${bucket[i]}</b></li>`).join("")}</ul>
+          <div class="sp-bar">${bl.map(([, c], i) => (bucket[i] ? `<i style="flex:${bucket[i] / nb};background:${c}"></i>` : "")).join("") || '<i style="flex:1;background:#2a2d33"></i>'}</div>
+        </div>
+      </div>
+      <div class="sp-low">
+        <div class="card sp-pos">
+          <header class="sp-tabs">${[["active", "Active Positions"], ["history", "History"], ["mine", "My Questions"]].map(([k, l]) => `<button data-act="sptab" data-v="${k}" aria-pressed="${SP.tab === k}">${l}</button>`).join("")}<span class="sp">&nbsp;</span><span class="dim num">All-time realized ${signed(realizedAll)}</span></header>
+          <div class="sp-scroll">${left}</div>
+        </div>
+        <div class="card sp-act">
+          <header class="sp-tabs"><button aria-pressed="true">Activity</button></header>
+          <div class="sp-scroll">${actRows ? `<table class="tb sp-tb"><thead><tr><th>Type</th><th>Market</th><th>Side</th><th>Amount</th><th>Price</th><th>Age</th><th class="r"></th></tr></thead><tbody>${actRows}</tbody></table>` : `<p class="sp-none">No activity in this period.</p>`}</div>
+        </div>
+      </div>
+      ${isOwner() && !isAdmin() ? adminMarketsHtml() : ""}`;
   }
 
   // ═════════════════════════════ chain backend ═════════════════════════════
@@ -680,7 +985,7 @@
       let profile = null;
       if (account) {
         const p = await hubRead.profileOf(account);
-        profile = { name: p.name, referrer: p.referrer, referrals: Number(p.referrals), xp: Number(p.xp), level: Number(p.level) };
+        profile = { name: p.name, referrer: p.referrer, referrals: Number(p.referrals), xp: Number(p.xp), level: Number(p.level), boost: await boostOf(account) };
       }
       return { profile, count: Number(count), table: { xp: table.map(Number) } };
     },
@@ -713,7 +1018,7 @@
     feed: [], heat: new Map(), // marketId -> ETH traded in the last 24h
     trades: {}, takes: {}, leaders: null, homeTakes: [],
     hub: { on: !!HUB, paid: new Map(), profile: null, table: null, count: 0 },
-    names: new Map(), usd: 0, nActive: 0, active: null, ext: null, accFor: null, hubFor: null, ids: new Map(), idsN: 0, rwAt: 0, rwBusy: null, net: { ok: null, gas: null, block: 0 },
+    names: new Map(), usd: 0, nActive: 0, pfTab: LS.get("callit.pftab") === "wallets" ? "wallets" : "spot", active: null, ext: null, accFor: null, hubFor: null, ids: new Map(), idsN: 0, rwAt: 0, rwBusy: null, net: { ok: null, gas: null, block: 0 },
     rw: { name: "", err: "", edit: false }, rwTab: "rewards", refs: null, series: null, lb: null,
     ui: { f: { traders: "", vol: "", stake: "" }, rw: 50, cat: "all", q: "", sort: "featured", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
     busy: null,
@@ -748,6 +1053,8 @@
   // points: XP earned inside each rank band × that rank's multiplier (like tax brackets, never goes down)
   const pointsOf = (xp) => { const tb = xpTable(); let p = 0; for (let i = 0; i < tb.length; i++) { const lo = tb[i], hi = i + 1 < tb.length ? tb[i + 1] : Infinity; if (xp > lo) p += (Math.min(xp, hi) - lo) * RANKS[i].x; } return Math.round(p); };
   const rankIcon = (i, size = 18) => { const r = RANKS[i] || RANKS[0]; return `<svg class="rk" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500 21.100 6.750v10.500L12 22.500 2.900 17.250V6.750z" fill="${r.c}"/><path d="M12 1.500 21.100 6.750v10.500L12 22.500z" fill="#000" opacity=".14"/><path d="M12 7.200 16.600 15.300H7.400z" fill="#0b0c0f" opacity=".82"/>${i >= 4 ? '<path d="M12 10.200 14.300 14.100H9.700z" fill="' + r.c + '"/>' : ""}</svg>`; };
+  const multOf = (rk, boost) => +(RANKS[rk].x * (1 + (boost || 0) / 100)).toFixed(2);
+  const boostOf = (a) => (hubRead && S.hubV2 !== false ? hubRead.boostPct(a).then(Number).catch(() => 0) : Promise.resolve(0));
   const rankTag = (i, size = 14) => `<span class="rk-tag" style="--rk:${RANKS[i].c}">${rankIcon(i, size)}${RANKS[i].n}</span>`;
  const avatar = (addr, size = 72) => `<span class="ava anon" style="width:${size}px;height:${size}px"><svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true"><rect width="64" height="64" fill="#2a2d33"/><circle cx="32" cy="25" r="11.500" fill="#8b9099"/><path d="M10 64c1.800-13.500 10.600-21 22-21s20.200 7.500 22 21z" fill="#8b9099"/></svg></span>`;
   const usdOf = (wei) => (S.usd ? Math.round(Number(ethers.formatEther(wei)) * S.usd).toLocaleString("en-US") : "");
@@ -759,8 +1066,10 @@
       const m = marketById(r.id);
       if (m) [S.trades[m.id], S.takes[m.id]] = await Promise.all([api.loadTrades(m.id, m.tradeCount), api.loadTakes(m.id, m.takeCount)]);
       if (m && hubRead) await Hub.names([m.creator, ...(S.trades[m.id] || []).slice(-30).map((x) => x.trader), ...(S.takes[m.id] || []).map((x) => x.author)]);
-    } else if (r.name === "wallets") {
-      if (force || Date.now() - WL.at > 14000) await loadWalletData();
+    } else if (r.name === "portfolio") {
+      await Promise.all([S.pfTab === "wallets" && (force || Date.now() - WL.at > 14000) ? loadWalletData() : null, loadSpot(force)]);
+    } else if (r.name === "admin" && isAdmin()) {
+      await loadAdmin(force);
     } else if (r.name === "rewards" && hubRead) {
       await warmRewards(false);
     } else if (r.name === "leaders" || r.name === "rewards") {
@@ -779,8 +1088,8 @@
     // leaderboard: exact XP (incl. referrals) for the most active accounts
     const baseXp = (x) => x.marketsCreated * 100 + x.trades * 10 + Number(x.volume / 10n ** 16n) + Number(x.creatorVolume / 10n ** 16n) * 2;
     const top = [...(S.leaders || [])].sort((a, b) => baseXp(b) - baseXp(a)).slice(0, 40);
-    const profs = await Promise.all(top.map((x) => hubRead.profileOf(x.addr).catch(() => null)));
-    S.lb = top.map((x, i) => ({ addr: x.addr, xp: profs[i] ? Number(profs[i].xp) : baseXp(x), refs: profs[i] ? Number(profs[i].referrals) : 0 })).map((x) => ({ ...x, pts: pointsOf(x.xp), rank: rankOfXp(x.xp) })).sort((a, b) => b.pts - a.pts);
+    const [profs, boosts] = await Promise.all([Promise.all(top.map((x) => hubRead.profileOf(x.addr).catch(() => null))), Promise.all(top.map((x) => boostOf(x.addr)))]);
+    S.lb = top.map((x, i) => ({ addr: x.addr, boost: boosts[i], xp: profs[i] ? Number(profs[i].xp) : baseXp(x), refs: profs[i] ? Number(profs[i].referrals) : 0 })).map((x) => ({ ...x, pts: Math.round(pointsOf(x.xp) * (1 + x.boost / 100)), rank: rankOfXp(x.xp) })).sort((a, b) => b.pts - a.pts);
     if (!S.account) { S.refs = null; S.series = null; return; }
     // referral history from the contract's events
     try {
@@ -908,6 +1217,7 @@
       res = null;
     }
     S.busy = null;
+    SP.at = 0; WL.at = 0; AD.at = 0;
     await refresh();
     return res;
   }
@@ -942,7 +1252,7 @@
     if (a === "markets") return { name: "markets" };
     if (a === "market" && /^\d+$/.test(b || "")) return { name: "market", id: Number(b) };
     if (a === "launch") return { name: "deploy" };
-    if (a === "create" || a === "portfolio" || a === "deploy" || a === "leaders" || a === "docs" || a === "rewards" || a === "wallets") return { name: a };
+    if (a === "create" || a === "portfolio" || a === "deploy" || a === "leaders" || a === "docs" || a === "rewards" || a === "admin") return { name: a };
     return { name: "home" };
   }
   const go = (h) => { location.hash = h; };
@@ -994,7 +1304,7 @@
   function renderBar(r) {
     const cur = (n) => (r.name === n || (n === "markets" && r.name === "market") ? ' aria-current="page"' : "");
     const tab = (h, n, label) => `<a href="#/${h}"${cur(n)}>${label}</a>`;
-    const links = tab("markets", "markets", t("navBoard")) + tab("create", "create", t("navAsk")) + tab("rewards", "rewards", t("navRewards")) + tab("leaders", "leaders", t("navTop")) + tab("portfolio", "portfolio", t("navMe")) + tab("wallets", "wallets", t("navWallets"));
+    const links = tab("markets", "markets", t("navBoard")) + tab("create", "create", t("navAsk")) + tab("rewards", "rewards", t("navRewards")) + tab("leaders", "leaders", t("navTop")) + tab("portfolio", "portfolio", t("navMe")) + (isAdmin() ? tab("admin", "admin", "Admin") : "");
     const chip = LIVE ? `<span class="net-chip"><i></i>${esc(CHAIN.name)}</span>` : `<span class="net-chip off"><i></i>${t("preLaunch")}</span>`;
     let right;
     if (r.name === "home") right = `<a class="pill" href="#/markets">${t("openApp")}</a>`;
@@ -1052,7 +1362,7 @@
         <ul>
           ${item("acct", "Account and Rewards", `href="#/rewards" data-act="pmclose"`)}
           ${item("bets", "Portfolio", `href="#/portfolio" data-act="pmclose"`)}
-          ${item("wallet", "Wallets", `href="#/wallets" data-act="pmclose"`, S.active ? `<em>${esc(Vault.nameOf(S.active))}</em>` : "")}
+          ${item("wallet", "Wallets", `href="#/portfolio" data-act="pfwallets"`, S.active ? `<em>${esc(Vault.nameOf(S.active))}</em>` : "")}
           ${item("gear", "Theme", `data-act="pmtheme"`, `<em>${document.documentElement.classList.contains("dark") ? "Dark" : "Light"}</em>`)}
           ${item("bell", "Notifications", `data-act="pmnotif"`, n ? `<i class="pm-badge num">${n > 99 ? "99+" : n}</i>` : "")}
           ${notes}
@@ -1604,47 +1914,10 @@
 
   function pagePortfolio() {
     if (!LIVE) return gate(t("pfTitle"));
-    if (!S.account) return `<div class="wrap">${banner()}<div class="page-head"><h1 class="title">${t("pfTitle")}</h1></div><div class="empty"><b>${t("pfConnect")}</b><button class="btn primary" data-act="connect">${t("connectWallet")}</button></div></div>${footer()}`;
-    if (!S.loaded || S.accFor !== S.account) return `<div class="wrap">${banner()}<div class="page-head"><h1 class="title">${t("pfTitle")}</h1></div><div class="skel" style="height:110px;margin-bottom:14px"></div><div class="skel" style="height:320px"></div></div>`;
-    let total = 0n, claimTotal = 0n;
-    const rows = [];
-    const ids = new Set([...S.positions.keys()]);
-    for (const m of S.markets) if (same(m.creator, S.account) && m.outcome !== 0 && !m.liquidityClaimed) ids.add(m.id);
-    for (const id of [...ids].sort((a, b) => b - a)) {
-      const m = marketById(id); if (!m) continue;
-      const pos = S.positions.get(id) || { yes: 0n, no: 0n };
-      const val = positionValue(m, pos), owed = claimableOf(m, pos, S.account);
-      if (m.outcome === 0) total += val;
-      claimTotal += owed;
-      const sides = [pos.yes > 0n ? `<span class="tag yes">${t("yes")}</span> <span class="num">${fmtShares(pos.yes)}</span>` : "", pos.no > 0n ? `<span class="tag no">${t("no")}</span> <span class="num">${fmtShares(pos.no)}</span>` : ""].filter(Boolean).join(" &nbsp; ") || `<span class="tag">${t("liquidity")}</span>`;
-      const stt = m.outcome === 0 ? (statusOf(m) === "open" ? `<span class="tag">${t("open")}</span>` : statusTag(m)) : owed > 0n ? `<button class="btn primary sm" data-act="claim" data-id="${id}" ${S.busy ? "disabled" : ""}>${t("toClaim")}</button>` : statusTag(m);
-      rows.push(`<tr><td><a class="lnk" href="#/market/${id}">${esc(m.question)}</a></td><td>${sides}</td><td class="r num">${fmtEth(m.outcome === 0 ? val : owed, 4)} ETH</td><td>${stt}</td></tr>`);
-    }
-    const mine = S.markets.filter((m) => same(m.creator, S.account)).reverse();
-    const mineRows = mine.map((m) => `<tr><td><a class="lnk" href="#/market/${m.id}">${esc(m.question)}</a></td><td class="r num">${pct(m.priceYes)}</td><td class="r num">${fmtEth(m.volume, 3)} ETH</td><td>${statusTag(m) || `<span class="tag">${t("open")}</span>`}</td></tr>`).join("");
-    let admin = "";
-    if (isOwner()) {
-      const waiting = S.markets.filter((m) => statusOf(m) === "closed");
-      admin = `<div class="section"><h2 class="h">${t("adminPanel")}</h2>
-        <div class="kpis"><dl class="card kpi" style="margin:0"><dt>${t("protoFees")}</dt><dd class="num">${fmtEth(S.info.protocolFees, 5)} ETH</dd><button class="btn sm" data-act="wproto" ${S.info.protocolFees === 0n || S.busy ? "disabled" : ""}>${t("withdraw")}</button></dl></div>
-        <h2 class="h">${t("toResolve")}</h2>
-        ${waiting.length ? `<table class="tb"><tbody>${waiting.map((m) => `<tr><td><a class="lnk" href="#/market/${m.id}">${esc(m.question)}</a></td><td class="dim">${t("ended")} ${fmtDate(m.closeTime)}</td><td><a class="btn sm" href="#/market/${m.id}">${t("view")}</a></td></tr>`).join("")}</tbody></table>` : `<p class="soft">${t("nothingToResolve")}</p>`}
-        ${!S.hub.on ? `<p class="hint" style="margin-top:16px"><a class="lnk" href="#/launch">${t("hubTitle")} →</a></p>` : ""}</div>`;
-    }
-    return `
-      <div class="wrap">${banner()}
-        <div class="page-head"><h1 class="title">${t("pfTitle")}</h1></div>
-        <div class="kpis">
-          <dl class="card kpi" style="margin:0"><dt>${t("kValue")}</dt><dd class="num">${fmtEth(total, 4)} ETH</dd></dl>
-          <dl class="card kpi" style="margin:0"><dt>${t("kClaim")}</dt><dd class="num ${claimTotal > 0n ? "up" : ""}">${fmtEth(claimTotal, 4)} ETH</dd></dl>
-          <dl class="card kpi" style="margin:0"><dt>${t("kFees")}</dt><dd class="num">${fmtEth(S.creatorFees, 5)} ETH</dd><button class="btn sm" data-act="wcreator" ${S.creatorFees === 0n || S.busy ? "disabled" : ""}>${t("withdraw")}</button></dl>
-        </div>
-        <div class="section"><h2 class="h">${t("positions")}</h2>
-          ${rows.length ? `<div class="scroll-x"><table class="tb"><thead><tr><th>${t("market")}</th><th>${t("side")}</th><th class="r">${t("value")}</th><th>${t("status")}</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>` : `<div class="empty">${t("noPositions")}<br><a class="btn primary" href="#/markets">${t("explore")}</a></div>`}</div>
-        <div class="section"><h2 class="h">${t("myMarkets")}</h2>
-          ${mineRows ? `<div class="scroll-x"><table class="tb"><thead><tr><th>${t("market")}</th><th class="r">${t("yes")}</th><th class="r">${t("volume")}</th><th>${t("status")}</th></tr></thead><tbody>${mineRows}</tbody></table></div>` : `<p class="soft">${t("noMyMarkets")}</p>`}</div>
-        ${admin}
-      </div>${footer()}`;
+    const tabs = `<nav class="pf-cats">${[["spot", "Spot"], ["wallets", "Wallets"]].map(([k, l]) => `<button data-act="pftab" data-v="${k}" aria-pressed="${S.pfTab === k}">${l}</button>`).join("")}</nav>`;
+    if (S.pfTab === "wallets") return `<div class="pf-shell">${banner()}${tabs}${pageWallets()}</div>`;
+    const body = !S.account ? `<div class="empty"><b>${t("pfConnect")}</b><div class="l-row" style="justify-content:center"><button class="btn primary" data-act="connect">${t("connectWallet")}</button><button class="btn" data-act="pftab" data-v="wallets">Use a Callit wallet</button></div></div>` : pageSpot();
+    return `<div class="pf-wrap">${banner()}${tabs}${body}</div>${footer()}`;
   }
 
   function pageLeaders() {
@@ -1752,7 +2025,7 @@
       const tb = xpTable();
       body = `<p class="sub" style="margin:0 0 18px">${t("ranksSub")}</p><div class="rk-grid">${RANKS.map((r, i) => `<div class="card rk-card${P && P.level - 1 === i ? " cur" : ""}" style="--rk:${r.c}">${rankIcon(i, 54)}<b>${r.n}</b><span class="num">${t("fromXp", { xp: tb[i].toLocaleString("en-US") })}</span><em class="num">${r.x}X</em></div>`).join("")}</div>`;
     } else if (tab === "board") {
-      const rows = (S.lb || []).map((x, i) => `<tr${same(x.addr, S.account) ? ' class="cur"' : ""}><td class="num dim">${i + 1}</td><td><span class="lb-who">${avatar(x.addr, 24)}${addrLink(x.addr)}</span></td><td>${rankTag(x.rank)}</td><td class="r num">${RANKS[x.rank].x}X</td><td class="r num">${x.refs}</td><td class="r num"><b>${x.pts.toLocaleString("en-US")}</b></td></tr>`).join("");
+      const rows = (S.lb || []).map((x, i) => `<tr${same(x.addr, S.account) ? ' class="cur"' : ""}><td class="num dim">${i + 1}</td><td><span class="lb-who">${avatar(x.addr, 24)}${addrLink(x.addr)}</span></td><td>${rankTag(x.rank)}</td><td class="r num">${multOf(x.rank, x.boost)}X</td><td class="r num">${x.refs}</td><td class="r num"><b>${x.pts.toLocaleString("en-US")}</b></td></tr>`).join("");
       body = `<p class="sub" style="margin:0 0 18px">${t("lbSub")}</p>${!H.on ? `<p class="soft">${t("rwOff")}</p>` : S.lb == null ? '<div class="skel"></div>' : rows ? `<div class="card scroll-x"><table class="tb lb"><thead><tr><th>#</th><th>${t("account")}</th><th>${t("refRank")}</th><th class="r">${t("multiplier")}</th><th class="r">${t("rwRefStats")}</th><th class="r">${t("pointsLbl")}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}`;
     } else if (!LIVE || !H.on) {
       body = `<div class="empty"><b>${t("rwTitle")}</b>${t("rwOff")}</div>`;
@@ -1765,7 +2038,7 @@
       const prog = next == null ? 100 : Math.min(100, ((xp - tb[rk]) / (tb[next] - tb[rk])) * 100);
       const rec = S.rec || { marketsCreated: 0, creatorVolume: 0n, creatorEarned: 0n };
       const link = P && P.name ? location.origin + location.pathname + "?ref=" + P.name : "";
-      const pts = pointsOf(xp);
+      const boost = P ? P.boost || 0 : 0, pts = Math.round(pointsOf(xp) * (1 + boost / 100));
       const qs = [];
       const step = (v, s) => (Math.floor(v / s) + 1) * s;
       qs.push(ring(rec.marketsCreated, step(rec.marketsCreated, 3), t("q1", { n: String(step(rec.marketsCreated, 3) - rec.marketsCreated) }), "+" + (step(rec.marketsCreated, 3) - rec.marketsCreated) * 100));
@@ -1779,7 +2052,7 @@
         <div class="rx-head">
           <div class="rx-ava">${avatar(S.account, 84)}<span class="rx-rk">${rankIcon(rk, 30)}</span></div>
           <b class="rx-name">${P && P.name ? esc("@" + P.name) : short(S.account)}</b>
-          <h2 class="rx-mult">${t("rxRewards", { x: String(R.x) })}</h2>
+          <h2 class="rx-mult">${t("rxRewards", { x: String(multOf(rk, boost)) })}</h2>
           <p class="rx-sub">${rankTag(rk, 13)}<span class="dot">·</span>${I.user}<span class="num">${refs}</span> ${t("rwRefStats").toLowerCase()}</p>
         </div>
         <div class="rx-row">
@@ -2082,33 +2355,42 @@
     const open = [...document.querySelectorAll("details.faq[open] summary")].map((x) => x.textContent);
     const colScroll = {}; document.querySelectorAll(".col-body").forEach((b) => (colScroll[b.id] = b.scrollTop));
     renderBar(r);
-    const pages = { docs: pageDocs, rewards: pageRewards, home: pageHome, markets: pageMarkets, create: pageCreate, portfolio: pagePortfolio, leaders: pageLeaders, deploy: pageDeploy, wallets: pageWallets };
+    const pages = { docs: pageDocs, rewards: pageRewards, home: pageHome, markets: pageMarkets, create: pageCreate, portfolio: pagePortfolio, leaders: pageLeaders, deploy: pageDeploy, admin: pageAdmin };
     $("#app").innerHTML = r.name === "market" ? pageMarket(r.id) : pages[r.name]();
     if (keep) {
       const el = document.getElementById(keep.id);
       if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(keep.s, keep.e); } catch {} }
     }
     for (const [id, top] of Object.entries(colScroll)) { const b = document.getElementById(id); if (b) b.scrollTop = top; }
-    document.documentElement.classList.toggle("board-mode", r.name === "markets" || r.name === "wallets");
+    document.documentElement.classList.toggle("board-mode", r.name === "markets" || r.name === "admin" || (r.name === "portfolio" && S.pfTab === "wallets"));
     if (open.length) document.querySelectorAll("details.faq").forEach((d) => { if (open.includes(d.querySelector("summary").textContent)) d.open = true; });
     Motion.afterRender(r.name);
     paintStatus();
     if (Tour.active()) setTimeout(Tour.place, 30);
   }
   let lastRoute = "";
+  // cross-fade between two states of the page (Chrome / Edge); plain swap elsewhere
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function smooth(fn) {
+    if (!document.startViewTransition || reducedMotion || document.hidden) return fn();
+    try { document.startViewTransition(fn); } catch { fn(); }
+  }
   async function onRoute() {
     const r = route(), key = JSON.stringify(r);
     const changed = key !== lastRoute;
     if (changed) {
+      const first = !lastRoute;
       lastRoute = key;
-      document.documentElement.classList.remove("calm");
-      clearTimeout(onRoute._calm); onRoute._calm = setTimeout(() => document.documentElement.classList.add("calm"), 1400);
+      clearTimeout(onRoute._calm);
+      if (r.name === "home") { document.documentElement.classList.remove("calm"); onRoute._calm = setTimeout(() => document.documentElement.classList.add("calm"), 1400); }
+      else document.documentElement.classList.add("calm");
+      onRoute._vt = !first;
       S.ui.err = ""; S.ui.confirm = null;
       if (r.name === "market" && S.ui._for !== r.id) { S.ui.amount = ""; S.ui.take = ""; S.ui.tab = "buy"; S.ui._for = r.id; }
-      window.scrollTo(0, 0);
     }
-    render();
-    if (changed && LIVE && S.loaded && (r.name === "market" || r.name === "leaders" || r.name === "rewards" || r.name === "home" || r.name === "wallets")) {
+    if (changed && onRoute._vt) smooth(() => { window.scrollTo(0, 0); render(); });
+    else { if (changed) window.scrollTo(0, 0); render(); }
+    if (changed && LIVE && S.loaded && (r.name === "market" || r.name === "leaders" || r.name === "rewards" || r.name === "home" || r.name === "portfolio" || r.name === "admin")) {
       const before = S.rwAt;
       try { await loadRouteData(r.name !== "rewards"); } catch (e) { console.error(e); }
       if (route().name === r.name && (r.name !== "rewards" || S.rwAt !== before)) render();
@@ -2120,7 +2402,7 @@
     connect, disconnect,
     theme() { const d = document.documentElement.classList.toggle("dark"); LS.set("grillzv.theme", d ? "dark" : "light"); },
     cat(el) { S.ui.cat = el.dataset.cat; if (route().name === "markets") render(); },
-    rwtab(el) { S.rwTab = el.dataset.v; render(); },
+    rwtab(el) { S.rwTab = el.dataset.v; smooth(render); },
     async shareref(el) { try { await navigator.clipboard.writeText(el.dataset.v); } catch {} toast(t("copied") + " · " + el.dataset.v); },
     editref() { S.rw.edit = !S.rw.edit; render(); setTimeout(() => { const i = $("#rwname"); if (i) i.focus(); }, 30); },
     pick(el) { S.ui.side = el.dataset.side; S.ui.tab = "buy"; },
@@ -2202,6 +2484,15 @@
       d.busy = false; render();
     },
     tour() { Tour.start(); },
+    async pftab(el) { S.pfTab = el.dataset.v; LS.set("callit.pftab", S.pfTab); if (route().name !== "portfolio") { location.hash = "#/portfolio"; return; } smooth(render); try { await loadRouteData(false); } catch (e) { console.error(e); } if (route().name === "portfolio") render(); },
+    pfwallets() { S.pfTab = "wallets"; LS.set("callit.pftab", "wallets"); S.ui.menu = false; renderBar(route()); if (route().name === "portfolio") render(); },
+    pfrange(el) { SP.range = el.dataset.v; LS.set("callit.pfrange", SP.range); render(); },
+    sptab(el) { SP.tab = el.dataset.v; smooth(render); },
+    async adpick(el) { AD.sel = el.dataset.v; AD.det = null; render(); await loadAdminDetail(AD.sel); if (route().name === "admin") render(); },
+    async adreload() { AD.list = AD.list || null; await loadAdmin(true); render(); },
+    async adclear() { await adminTx("name", "adminSetName", [AD.sel, ""]); },
+    async adresetxp() { await adminTx("xp", "setBonusXp", [AD.sel, 0]); },
+    async adimport() { await adminImport(); },
     async wlcreate() {
       await Vault.unlock();
       const f = await Modal.form({ title: "Create a wallet", text: "A new wallet is generated in your browser. Back up its private key: Callit can't recover it.", fields: [{ k: "n", label: "Name", value: "Wallet " + (Vault.list().length + 1) }], ok: "Create" });
@@ -2293,6 +2584,16 @@
     if (el.tagName !== "A") ev.preventDefault();
     Promise.resolve(fn(el)).catch((e) => { if (e && e.message === "cancelled") return; console.error(e); toast(errText(e), "", true); });
   });
+  document.addEventListener("submit", (ev) => {
+    const f = ev.target.closest("[data-adf]"); if (!f) return;
+    ev.preventDefault();
+    const v = f.elements.v.value.trim(), k = f.dataset.adf;
+    let job;
+    if (k === "name") { if (!/^[a-z0-9_]{3,16}$/.test(v)) return toast("Username: 3 to 16 characters, a-z, 0-9 or _", "", true); job = adminTx("name", "adminSetName", [AD.sel, v]); }
+    else if (k === "xp") { const n = parseInt(v, 10); if (!(n > 0)) return toast("Enter a number of XP", "", true); job = adminTx("xp", "addXp", [AD.sel, n]); }
+    else if (k === "boost") { const n = parseInt(v || "0", 10); if (!(n >= 0 && n <= 1000)) return toast("Boost: 0 to 1000 %", "", true); job = adminTx("boost", "setBoost", [AD.sel, n]); }
+    if (job) job.catch((e) => { if (errText(e) !== t("rejected")) toast(errText(e), "", true); });
+  });
   document.addEventListener("dragstart", (ev) => { const r = ev.target.closest && ev.target.closest(".wl-row"); if (r) { ev.dataTransfer.setData("text/plain", r.dataset.addr); ev.dataTransfer.effectAllowed = "copy"; } });
   document.addEventListener("dragover", (ev) => { const z = ev.target.closest && ev.target.closest(".wl-zone"); if (z) { ev.preventDefault(); document.querySelectorAll(".wl-zone.over").forEach((x) => x !== z && x.classList.remove("over")); z.classList.add("over"); } });
   document.addEventListener("dragleave", (ev) => { const z = ev.target.closest && ev.target.closest(".wl-zone"); if (z && !z.contains(ev.relatedTarget)) z.classList.remove("over"); });
@@ -2306,6 +2607,7 @@
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.ui.menu) { S.ui.menu = false; renderBar(route()); } });
   document.addEventListener("input", (ev) => {
     const el = ev.target;
+    if (el.dataset.adq) { AD.q = el.value; render(); return; }
     if (el.dataset.wl) {
       WL[el.dataset.wl] = el.value;
       const b = document.querySelector('[data-act="wlsend"]');

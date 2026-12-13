@@ -27,6 +27,14 @@ window.GRILLZV_CONFIG = {
     4663: "0x19507148f19913d638892cC093276f2C5eF02b39",
   },
 
+  // Previous rewards contract (profiles can be imported from it in the Admin tab).
+  hubOld: {
+    4663: "0x19507148f19913d638892cC093276f2C5eF02b39",
+  },
+
+  // Account ID that sees the Admin tab (your ID is in the profile menu, top right).
+  admin: "358648640",
+
   // Links shown in the status bar. Leave empty to hide.
   social: { x: "", discord: "" },
 

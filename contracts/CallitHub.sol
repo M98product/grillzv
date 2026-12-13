@@ -13,9 +13,13 @@ interface ICallitMarkets {
 ///         It holds no funds.
 ///         - Names: one unique handle per wallet (a–z, 0–9, _; 3 to 16 characters).
 ///         - Referrals: a wallet can be bound to one referrer, once, forever.
-///         - XP and levels: computed from activity on CallitMarkets plus referrals.
+///         - XP and levels: computed from activity on CallitMarkets plus referrals, plus XP granted by the admin.
+///         - Admin (owner): grant XP, set a reward boost, change or clear a username, import profiles from an older hub.
 contract CallitHub {
     ICallitMarkets public immutable markets;
+    address public owner;
+    mapping(address => uint256) public bonusXp; // XP granted by the admin
+    mapping(address => uint16) public boostPct; // extra reward multiplier in percent (50 = +50%)
 
     uint32[8] public LEVEL_XP = [0, 100, 300, 700, 1500, 3000, 6000, 12000];
 
@@ -31,27 +35,72 @@ contract CallitHub {
 
     event NameSet(address indexed account, string name);
     event ReferrerSet(address indexed account, address indexed referrer);
+    event BonusXp(address indexed account, uint256 total);
+    event Boost(address indexed account, uint16 pct);
+    event OwnershipTransferred(address indexed from, address indexed to);
 
     error BadName();
     error NameTaken();
     error BadParams();
+    error NotOwner();
+
+    modifier onlyOwner() {
+        if (msg.sender != owner) revert NotOwner();
+        _;
+    }
 
     constructor(address markets_) {
         if (markets_ == address(0)) revert BadParams();
         markets = ICallitMarkets(markets_);
+        owner = msg.sender;
+        emit OwnershipTransferred(address(0), msg.sender);
+    }
+
+    // ───────── admin ─────────
+    function transferOwnership(address to) external onlyOwner {
+        if (to == address(0)) revert BadParams();
+        emit OwnershipTransferred(owner, to);
+        owner = to;
+    }
+
+    /// @notice Add XP to a wallet (use a negative-free model: setBonusXp to lower it).
+    function addXp(address account, uint256 amount) external onlyOwner {
+        bonusXp[account] += amount;
+        emit BonusXp(account, bonusXp[account]);
+    }
+
+    function setBonusXp(address account, uint256 total) external onlyOwner {
+        bonusXp[account] = total;
+        emit BonusXp(account, total);
+    }
+
+    /// @notice Extra reward multiplier, in percent, on top of the rank multiplier (max +1000%).
+    function setBoost(address account, uint16 pct) external onlyOwner {
+        if (pct > 1000) revert BadParams();
+        boostPct[account] = pct;
+        emit Boost(account, pct);
+    }
+
+    /// @notice Change a wallet's username, or clear it with an empty string.
+    function adminSetName(address account, string calldata name) external onlyOwner {
+        _assign(account, name);
+    }
+
+    /// @notice Copy profiles from an older hub: names (skipped if invalid or taken) and referrers.
+    function importProfiles(address[] calldata accounts, string[] calldata names, address[] calldata referrers) external onlyOwner {
+        if (accounts.length != names.length || accounts.length != referrers.length) revert BadParams();
+        for (uint256 i = 0; i < accounts.length; i++) {
+            address a = accounts[i];
+            if (bytes(names[i]).length > 0 && bytes(_profiles[a].name).length == 0 && _validName(names[i]) && nameOwner[keccak256(bytes(names[i]))] == address(0)) {
+                _assign(a, names[i]);
+            }
+            _bind(a, referrers[i]);
+        }
     }
 
     /// @notice Set or change your name. Optionally bind a referrer (only the first time one is given).
     function setName(string calldata name, address referrer) external {
-        bytes32 key = _checkName(name);
-        address cur = nameOwner[key];
-        if (cur != address(0) && cur != msg.sender) revert NameTaken();
-        Profile storage p = _profiles[msg.sender];
-        if (bytes(p.name).length > 0) delete nameOwner[keccak256(bytes(p.name))];
-        else profileCount += 1;
-        nameOwner[key] = msg.sender;
-        p.name = name;
-        emit NameSet(msg.sender, name);
+        _assign(msg.sender, name);
         _bind(msg.sender, referrer);
     }
 
@@ -65,7 +114,7 @@ contract CallitHub {
     function xpOf(address account) public view returns (uint256) {
         (uint128 volume, uint32 trades, uint32 created, uint128 creatorVolume,,) = markets.accounts(account);
         return uint256(created) * 100 + uint256(trades) * 10 + uint256(volume) / 1e16 + (uint256(creatorVolume) / 1e16) * 2
-            + uint256(_profiles[account].referrals) * 150;
+            + uint256(_profiles[account].referrals) * 150 + bonusXp[account];
     }
 
     function levelOf(address account) public view returns (uint256 level) {
@@ -99,6 +148,36 @@ contract CallitHub {
 
     function levelTable() external view returns (uint32[8] memory) {
         return LEVEL_XP;
+    }
+
+    function _assign(address account, string calldata name) private {
+        Profile storage p = _profiles[account];
+        if (bytes(name).length == 0) {
+            if (bytes(p.name).length == 0) return;
+            delete nameOwner[keccak256(bytes(p.name))];
+            p.name = "";
+            profileCount -= 1;
+            emit NameSet(account, "");
+            return;
+        }
+        bytes32 key = _checkName(name);
+        address cur = nameOwner[key];
+        if (cur != address(0) && cur != account) revert NameTaken();
+        if (bytes(p.name).length > 0) delete nameOwner[keccak256(bytes(p.name))];
+        else profileCount += 1;
+        nameOwner[key] = account;
+        p.name = name;
+        emit NameSet(account, name);
+    }
+
+    function _validName(string calldata name) private pure returns (bool) {
+        bytes memory b = bytes(name);
+        if (b.length < 3 || b.length > 16) return false;
+        for (uint256 i = 0; i < b.length; i++) {
+            bytes1 c = b[i];
+            if (!((c >= 0x61 && c <= 0x7a) || (c >= 0x30 && c <= 0x39) || c == 0x5f)) return false;
+        }
+        return true;
     }
 
     function _bind(address account, address referrer) private {
