@@ -1,4 +1,4 @@
-# Callit
+# Enrorax
 
 Marchés de prédiction Oui / Non, réglés en ETH, sur **Robinhood Chain**.
 N'importe qui crée un marché ; un market maker automatique fixe les prix ; l'admin déclare le résultat ; les gagnants réclament 1 ETH par part.

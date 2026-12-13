@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  Callit — site configuration
+//  Enrorax — site configuration
 //  1. Deploy the contract (the site's "Deploy" page, or `npm run deploy:testnet`)
 //  2. Paste its address below, on the line of the matching network
 //  Until an address is set the site shows "Not deployed": it never displays sample data.
@@ -24,7 +24,7 @@ window.GRILLZV_CONFIG = {
   // Rewards contract: usernames, referral links, XP (deployed from the site: #/launch). Empty = not live yet.
   hub: {
     46630: "",
-    4663: "0x19507148f19913d638892cC093276f2C5eF02b39",
+    4663: "0xe992642D65ec92Ad5509EA37cA58E859d2765B9E",
   },
 
   // Previous rewards contract (profiles can be imported from it in the Admin tab).

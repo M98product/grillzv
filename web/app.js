@@ -1,4 +1,4 @@
-/* Callit — prediction markets on Robinhood Chain. No build step: plain JS + ethers v6.
+/* Enrorax — prediction markets on Robinhood Chain. No build step: plain JS + ethers v6.
    Everything shown on the site is read from the contract; there is no backend and no sample data. */
 (() => {
   "use strict";
@@ -21,7 +21,7 @@
   const LOCAL_ADDR = LS.get("grillzv.contract." + CHAIN_ID) || "";
   const ADDRESS = isAddr(CONFIG_ADDR) ? CONFIG_ADDR : isAddr(LOCAL_ADDR) ? LOCAL_ADDR : "";
   const LIVE = !!ADDRESS; // false until a contract address is configured
-  const HUB_ABI = window.CALLIT_HUB_ABI, HUB_BYTECODE = window.CALLIT_HUB_BYTECODE;
+  const HUB_ABI = window.ENRORAX_HUB_ABI, HUB_BYTECODE = window.ENRORAX_HUB_BYTECODE;
   const CONFIG_HUB = (CFG.hub || {})[CHAIN_ID] || "";
   const LOCAL_HUB = LS.get("callit.hub." + CHAIN_ID) || "";
   const HUB = LIVE ? (isAddr(CONFIG_HUB) ? CONFIG_HUB : isAddr(LOCAL_HUB) ? LOCAL_HUB : "") : "";
@@ -42,7 +42,7 @@
     lede: "Open a Yes / No market on anything, back your take with ETH, and earn {cfee}% of every trade on the markets you create. <b>Built on Robinhood Chain.</b>",
     explore: "Explore markets", createMarket: "Open a market",
     fVolume: "Volume", fMarkets: "Markets", fTraders: "Traders", fLiquidity: "At stake",
-    notLive: "Not deployed", notLiveTitle: "Callit isn't live on {net} yet", notLiveSub: "No contract address is configured, so there is nothing to show. Deploy the contract to open the first market.", deployCta: "Deploy the contract",
+    notLive: "Not deployed", notLiveTitle: "Enrorax isn't live on {net} yet", notLiveSub: "No contract address is configured, so there is nothing to show. Deploy the contract to open the first market.", deployCta: "Deploy the contract",
     localBanner: "<b>Contract saved in this browser only.</b> Paste its address in <code>config.js</code> so every visitor sees it.",
     marketsTitle: "On the grill", marketsSub: "The price of a Yes share is the probability the market gives. A winning share pays 1 ETH.",
     all: "All", search: "Search markets…", sHot: "Hottest", sVolume: "Volume", sNew: "Newest", sEnding: "Ending soon", sLiquidity: "Liquidity",
@@ -51,7 +51,7 @@
     vol: "vol", h24: "in 24h", ends: "Ends", ended: "Ended", closedWait: "Awaiting result", resolved: "Resolved", cancelled: "Cancelled",
     noMarkets: "Nothing on the grill yet", noMarketsSub: "Be the first to ask a question.", noMatch: "No market matches this filter.",
     back: "All markets", by: "by", liquidity: "Liquidity", volume: "Volume", trades: "Trades", tradersN: "Traders", closes: "Closes", fee: "Fee",
-    rules: "Resolution rules", noRules: "The creator gave no rules. The result is declared by the Callit admin.",
+    rules: "Resolution rules", noRules: "The creator gave no rules. The result is declared by the Enrorax admin.",
     takes: "Takes", takesSub: "Opinions with ETH behind them, posted on-chain with a purchase.", noTakes: "No takes yet. Buy a side and say why.",
     staked: "staked", takePh: "Add your take — public, on-chain (optional)", takeLong: "Take is too long (140 bytes max)",
     activity: "Activity", noActivity: "No trades yet.", trader: "Trader", action: "Action", shares: "Shares", amount: "Amount", price: "Yes price", when: "When",
@@ -75,7 +75,7 @@
     adminPanel: "Admin", protoFees: "Protocol fees", toResolve: "To resolve", nothingToResolve: "No market waiting.", view: "View",
     leadTitle: "Leaderboard", leadSub: "Ranked from on-chain activity. Nothing here is curated.", topTraders: "Top traders", topCreators: "Top creators",
     account: "Account", marketsN: "Markets", earned: "Fees earned", volOnMarkets: "Volume on their markets", noLeaders: "No activity yet.", you: "you",
-    deployTitle: "Deploy Callit", deploySub: "Three steps to put the contract on {net}.",
+    deployTitle: "Deploy Enrorax", deploySub: "Three steps to put the contract on {net}.",
     d1: "Connect your wallet", d1p: "This wallet becomes the admin: it declares results and collects protocol fees.",
     d2: "Get test ETH", d2p: "You need a little ETH on {net} to pay gas.", faucet: "Open the faucet", d2main: "You need ETH on {net} to pay gas.",
     d3: "Deploy the contract", d3p: "One transaction. The address is saved in this browser.", deployBtn: "Deploy to {net}", deploying: "Deploying…",
@@ -100,7 +100,7 @@
     verifyTitle: "Verify it yourself", verifySub: "Every number on this page is read live from this contract.", network: "Network", chainId: "Chain ID", tradeFee: "Trade fee", feeSplit: "{c}% creator + {p}% protocol", minLiq: "Minimum liquidity", admin: "Admin", totalTrades: "Trades", notDeployed: "Not deployed yet",
     faqTitle: "Questions",
     faq1: "What does a price mean?", faq1a: "A Yes share at 0.62 ETH means the market gives the outcome about a 62% chance. If you are right, the share pays 1 ETH; if not, 0.",
-    faq2: "Who decides the result?", faq2a: "The Callit admin wallet declares Yes, No or Cancelled, following the rules written on the market. That is a trust assumption: read the rules before you trade.",
+    faq2: "Who decides the result?", faq2a: "The Enrorax admin wallet declares Yes, No or Cancelled, following the rules written on the market. That is a trust assumption: read the rules before you trade.",
     faq3: "What are the fees?", faq3a: "A percentage of each trade, split between the market's creator and the protocol. The exact figures for this contract are shown above and on every market.",
     faq4: "Can I leave before the market closes?", faq4a: "Yes. You can sell your shares back to the market maker at the current price at any time before trading closes.",
     live: "live", ticker: "Latest trades",
@@ -138,12 +138,12 @@
     localBanner: "<b>Only you can see these markets for now.</b> Add the contract address to <code>config.js</code> to make them public.",
     notLiveTitle: "Not launched yet", notLiveSub: "This needs the contract to be live on {net}.", deployCta: "Launch",
     // launch page
-    lTitle: "Launch Callit", lSub: "One transaction puts the contract on {net} and opens the {n} first markets.",
+    lTitle: "Launch Enrorax", lSub: "One transaction puts the contract on {net} and opens the {n} first markets.",
     lNoWallet: "You need a wallet in this browser", lNoWalletP: "A wallet is what signs the launch transaction and pays the network fee. MetaMask is free and takes a minute to set up.", lGetWallet: "Get MetaMask", lRetry: "I installed it",
     lConnect: "Connect wallet", lConnectP: "The wallet you connect becomes the admin. It settles markets and receives the protocol fee.",
     lNoEth: "This wallet has no ETH on {net}", lNoEthP: "You need a little ETH for the liquidity and the network fee. The faucet gives test ETH for free.", lCheck: "Check balance again",
     lLiq: "Liquidity per market (ETH)", lGo: "Launch · {total} ETH + gas", lGoing: "Waiting for the transaction…",
-    lDone: "Callit is live", lDoneP: "The contract is deployed and the {n} first markets are open. Right now only this browser knows the address. To make it public, put it in web/config.js (contracts → {id}).",
+    lDone: "Enrorax is live", lDoneP: "The contract is deployed and the {n} first markets are open. Right now only this browser knows the address. To make it public, put it in web/config.js (contracts → {id}).",
     copy: "Copy address", copied: "Copied", lWhy: "Why do I need a wallet?",
     lWhy1: "The markets are not stored on a server. They live in a contract on Robinhood Chain, and putting a contract there is a transaction someone has to sign and pay for.",
     lWhy2: "That is only needed once, by you. After that anyone can browse the site with no wallet at all. Visitors only connect one when they buy, sell or open a market, because that moves their own ETH.",
@@ -159,8 +159,8 @@
     rTip1: "One clear question with a Yes or No answer nobody can argue about.", rTip2: "A public source that decides the result, written in the rules.", rTip3: "A closing date that is not too far away. People like markets that end.", rTip4: "Enough liquidity that a normal trade does not move the price by 20 points.", rTip5: "Share the link. A market nobody sees does not trade.",
     rTop: "Top creators", rCalc: "Calculator",
     // docs
-    dTitle: "Docs", dSub: "Everything about how Callit works, in plain words.",
-    dc1: "What is Callit", dc2: "Prices", dc3: "Buying and selling", dc4: "Opening a market", dc5: "Fees", dc6: "Settlement", dc7: "Notes on trades", dc8: "The contract", dc9: "Risks",
+    dTitle: "Docs", dSub: "Everything about how Enrorax works, in plain words.",
+    dc1: "What is Enrorax", dc2: "Prices", dc3: "Buying and selling", dc4: "Opening a market", dc5: "Fees", dc6: "Settlement", dc7: "Notes on trades", dc8: "The contract", dc9: "Risks",
   });
   Object.assign(T, {
     heroTagOff: "Coming to Robinhood Chain",
@@ -184,7 +184,7 @@
   Object.assign(T, {
     navBoard: "Board", navAsk: "Ask", navEarn: "Earn", navTop: "Top", navDocs: "Docs", navMe: "Portfolio", navWallets: "Wallets",
     heroTagLive: "Live on Robinhood Chain", heroL1: "Ask anything.", heroL2a: "Stake it", heroL2b: "to the top.", heroL3: "Earn on every trade.",
-    heroSub: "Callit turns Yes / No questions into markets on Robinhood Chain. Put ETH behind yours to rank it higher, and keep <b>{cfee}% of everything traded on it</b>.",
+    heroSub: "Enrorax turns Yes / No questions into markets on Robinhood Chain. Put ETH behind yours to rank it higher, and keep <b>{cfee}% of everything traded on it</b>.",
     chipFee: "+{cfee}% to the asker", caLabel: "Contract address", caCopyBtn: "Copy",
     boardTitle: "The board", boardSub: "Every question, live from the chain. The biggest stakes sit on top.",
     colNew: "New", colNewSub: "opened under {a} min ago", colMid: "Warming up", colMidSub: "{a} to {b} min old", colOld: "Established", colOldSub: "over {b} min old",
@@ -198,23 +198,23 @@
     navRewards: "Rewards",
     heroL1: "Ask anything.", heroL2a: "Stake it", heroL2b: "to the top.", heroL3: "Earn on every trade.",
     boardNow: "On the board now", boardNowSub: "Live from the contract, biggest stakes first.", openBoard: "Open the board →",
-    paid: "PAID", paidTitle: "Callit Paid", paidPitch: "Pin this question at the very top of the board and the home page for {h} hours.",
+    paid: "PAID", paidTitle: "Enrorax Paid", paidPitch: "Pin this question at the very top of the board and the home page for {h} hours.",
     paidCost: "Costs {eth} ETH", paidUsdNow: "≈ ${usd} today", paidDiscount: "{pct}% level discount applied", paidBtn: "Pay ${usd} · pin it first", paidExtend: "Extend by {h}h", paidLive: "Pinned first until {t}",
-    paidOpt: "Callit Paid — pin it first for {h}h", paidOptSub: "${usd} plan · {eth} ETH, paid in a second transaction right after the market opens.",
-    paidSoon: "Callit Paid opens soon.", okPaid: "Pinned to the top", paidNote: "The site shows Paid markets first. The fee goes to Callit, a share to whoever referred you.",
+    paidOpt: "Enrorax Paid — pin it first for {h}h", paidOptSub: "${usd} plan · {eth} ETH, paid in a second transaction right after the market opens.",
+    paidSoon: "Enrorax Paid opens soon.", okPaid: "Pinned to the top", paidNote: "The site shows Paid markets first. The fee goes to Enrorax, a share to whoever referred you.",
     rwTitle: "Rewards", rwSub: "Pick a username, share your link and level up. Every market you open, every trade and every person you bring in earns XP.",
     rwUser: "Your username", rwUserPh: "3–16 letters, numbers or _", rwSave: "Save username", rwSaved: "Username saved", rwNameTaken: "That username is taken.", rwNameBad: "3–16 characters: a–z, 0–9 and _ only.",
     rwLevel: "Level {n}", rwXp: "{xp} XP", rwNext: "{left} XP to level {n}", rwMax: "Max level",
-    rwPerkDisc: "Callit Paid discount", rwPerkRef: "Referral cut",
+    rwPerkDisc: "Enrorax Paid discount", rwPerkRef: "Referral cut",
     rwRef: "Your referral link", rwRefNeed: "Save a username to get your link.", rwCopyLink: "Copy link", rwRefStats: "Referrals", rwRefEarned: "Earned from referrals", rwRefAvail: "Ready to withdraw",
-    rwRefHow: "When someone you invited buys Callit Paid, you get your level's cut of what they pay, straight from the contract.",
+    rwRefHow: "When someone you invited buys Enrorax Paid, you get your level's cut of what they pay, straight from the contract.",
     rwInvited: "Invited by @{n}", rwFrom: "From", rwRefHow2: "Everyone who joins with your link and saves a username counts as your referral and gives you 150 XP.", rwCreator: "Creator fees", rwLevels: "Levels", rwEarnXp: "How to earn XP",
-    xp1: "Open a market", xp1v: "+100 XP", xp2: "Make a trade", xp2v: "+10 XP", xp3: "Every 0.01 ETH you trade", xp3v: "+1 XP", xp4: "Every 0.01 ETH traded on your markets", xp4v: "+2 XP", xp5: "Buy Callit Paid", xp5v: "+300 XP", xp6: "Someone joins with your link", xp6v: "+150 XP",
+    xp1: "Open a market", xp1v: "+100 XP", xp2: "Make a trade", xp2v: "+10 XP", xp3: "Every 0.01 ETH you trade", xp3v: "+1 XP", xp4: "Every 0.01 ETH traded on your markets", xp4v: "+2 XP", xp5: "Buy Enrorax Paid", xp5v: "+300 XP", xp6: "Someone joins with your link", xp6v: "+150 XP",
     lvNames: "Rookie,Caller,Sharp,Analyst,Oracle,Prophet,Legend,Outlaw",
     rwOff: "Usernames, referrals and XP open as soon as the rewards contract is live.", rwConnect: "Connect your wallet to pick a username and get your link.",
     hubTitle: "Rewards contract", hubSub: "Adds usernames, referral links and XP levels. It only reads your markets contract and holds no funds.",
-    hubPrice: "Callit Paid price (ETH)", hubPriceHint: "{usd} USD at today's ETH price", hubGo: "Deploy · network fee only", hubDone: "Rewards contract deployed", hubDoneP: "Send this address so it goes in web/config.js (hub → {id}). Until then only this browser uses it.",
-    hubLive: "Rewards contract is live.", paidRev: "Callit Paid revenue", reprice: "Set price to ${usd}",
+    hubPrice: "Enrorax Paid price (ETH)", hubPriceHint: "{usd} USD at today's ETH price", hubGo: "Deploy · network fee only", hubDone: "Rewards contract deployed", hubDoneP: "Send this address so it goes in web/config.js (hub → {id}). Until then only this browser uses it.",
+    hubLive: "Rewards contract is live.", paidRev: "Enrorax Paid revenue", reprice: "Set price to ${usd}",
     sbTraders: "traders", sbGas: "gwei", sbLive: "LIVE", sbDown: "OFFLINE", sbPre: "PRE-LAUNCH", sbTour: "Tutorial", sbTheme: "Theme", sbBlock: "Block {n}",
     caSoonShort: "soon", caCopied: "CA copied", caTitleSoon: "Contract address will be posted here at launch",
     tourStep: "Step {i} of {n}", tourClose: "Close", tourBack: "Back", tourNext: "Next", tourDone: "Done",
@@ -223,7 +223,7 @@
     tour3t: "Three columns by age", tour3b: "New questions on the left, the ones warming up in the middle, established markets on the right. Every row shows age, stake, volume and traders.",
     tour4t: "Filter like a terminal", tour4b: "Set a minimum number of traders, volume or stake, pick a category, or sort by what matters to you.",
     tour5t: "Your stake is your rank", tour5b: "Put any amount from the minimum up. The more ETH behind your question, the higher it sits. You get it back from the pool at settlement.",
-    tour6t: "Callit Paid", tour6b: "For ${usd}, pin your question above everything else for 24 hours. Tick it here and it is paid right after the market opens.",
+    tour6t: "Enrorax Paid", tour6b: "For ${usd}, pin your question above everything else for 24 hours. Tick it here and it is paid right after the market opens.",
     tour7t: "Your username and XP", tour7b: "Pick a username, then every market, trade and referral earns XP and moves you up the levels.",
     tour8t: "Your referral link", tour8b: "Share it. Everyone who joins with it and saves a username counts as your referral.",
     tour9t: "Status bar", tour9b: "Live traders, gas and network status. Replay this tutorial from here any time.",
@@ -409,14 +409,14 @@
         if (mem) return;
         const v = load();
         if (!v.salt) {
-          const f = await Modal.form({ title: "Set a wallet password", text: "Your Callit wallets are encrypted in this browser with this password. Nobody can recover it for you: if you lose it, you lose the wallets (back up each private key).", fields: [{ k: "p", label: "Password", type: "password" }, { k: "p2", label: "Repeat password", type: "password" }], ok: "Save password",
+          const f = await Modal.form({ title: "Set a wallet password", text: "Your Enrorax wallets are encrypted in this browser with this password. Nobody can recover it for you: if you lose it, you lose the wallets (back up each private key).", fields: [{ k: "p", label: "Password", type: "password" }, { k: "p2", label: "Repeat password", type: "password" }], ok: "Save password",
             check: (x) => (x.p.length < 8 ? "Use at least 8 characters." : x.p !== x.p2 ? "The two passwords are different." : "") });
           const salt = crypto.getRandomValues(new Uint8Array(16));
           mem = await derive(f.p, salt);
           v.salt = b64(salt); v.check = await enc(mem, "callit"); save(v);
           return;
         }
-        await Modal.form({ title: "Unlock your wallets", text: "Enter the password you set for your Callit wallets.", fields: [{ k: "p", label: "Password", type: "password" }], ok: "Unlock",
+        await Modal.form({ title: "Unlock your wallets", text: "Enter the password you set for your Enrorax wallets.", fields: [{ k: "p", label: "Password", type: "password" }], ok: "Unlock",
           check: async (x) => { try { const k = await derive(x.p, unb64(v.salt)); if ((await dec(k, v.check)) !== "callit") throw 0; mem = k; return ""; } catch { return "Wrong password."; } } });
       },
       async add(name, pk) {
@@ -749,7 +749,7 @@
 
   // ═════════════════════════════ portfolio: spot ═════════════════════════════
   // Everything here is rebuilt from your on-chain trades (latest 400 per market) and claims.
-  const SP = { for: null, at: 0, trades: [], claims: [], range: LS.get("callit.pfrange") || "7d", tab: "active" };
+  const SP = { for: null, at: 0, trades: [], claims: [], range: LS.get("callit.pfrange") || "7d", tab: "active", view: "pnl", month: 0, day: "" };
   const RANGE = { "1d": 86400, "7d": 7 * 86400, "30d": 30 * 86400, max: Infinity };
   const toE = (w) => Number(ethers.formatEther(w || 0n));
   async function loadSpot(force) {
@@ -798,7 +798,12 @@
     }
     return { rows: rows.sort((a, b) => b.last - a.last), realizedPts: realizedPts.sort((a, b) => a.time - b.time) };
   }
-  const money = (eth, dp = 4) => { const u = S.usd ? eth * S.usd : null; return u != null ? "$" + (Math.abs(u) >= 1000 ? (u / 1000).toFixed(1) + "K" : u.toFixed(2)) : (+eth.toFixed(dp)).toString() + " ETH"; };
+  const inEur = () => S.cur === "EUR" && S.eur > 0;
+  const money = (eth, dp = 4) => {
+    if (inEur()) { const e = eth * S.eur, a = Math.abs(e); return (e < 0 ? "-" : "") + (a >= 1e6 ? (a / 1e6).toFixed(2) + "M" : a >= 1e4 ? (a / 1e3).toFixed(1) + "K" : a.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + " €"; }
+    return (+eth.toFixed(dp)).toLocaleString("en-US", { maximumFractionDigits: dp }) + " ETH";
+  };
+  const curBtn = () => `<button class="sp-cur" data-act="curswap" title="Switch between euro and ETH">⇅ <b>${S.cur === "EUR" ? "EUR" : "ETH"}</b>${S.cur === "EUR" && !S.eur ? '<i class="dim"> (price loading)</i>' : ""}</button>`;
   const signed = (eth) => (eth > 0 ? "+" : eth < 0 ? "-" : "") + money(Math.abs(eth));
   const pnlCls = (v) => (v > 1e-12 ? "up" : v < -1e-12 ? "down" : "dim");
   function pnlChart(pts, from) {
@@ -818,6 +823,34 @@
     for (const x of SP.trades) if (now - x.time < 7 * 86400) { const d = new Date(x.time * 1000); grid[(d.getDay() + 6) % 7][d.getHours()]++; }
     const max = Math.max(1, ...grid.flat()), nd = new Date(), cd = (nd.getDay() + 6) % 7, ch = nd.getHours();
     return `<div class="sp-heat"><div class="sp-hd">${["M", "T", "W", "T", "F", "S", "S"].map((l) => `<i>${l}</i>`).join("")}</div><div class="sp-hg">${grid.map((row, r) => row.map((v, h) => `<i class="${r === cd && h === ch ? "now" : ""}" style="--a:${v ? 0.25 + (v / max) * 0.75 : 0}" title="${v} trade${v === 1 ? "" : "s"}"></i>`).join("")).join("")}</div><div class="sp-hx"><span>12a</span><span>6a</span><span>12p</span><span>6p</span></div></div>`;
+  }
+  const CAL_IC = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.500h12M5.500 1.500v3M10.500 1.500v3"/></svg>`;
+  const dayKey = (ts) => { const d = new Date(ts * 1000); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const fmtDay = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
+  function calendarHtml(realizedPts) {
+    const now = new Date(), base = new Date(now.getFullYear(), now.getMonth() + (SP.month || 0), 1);
+    const y = base.getFullYear(), mo = base.getMonth(), days = new Date(y, mo + 1, 0).getDate(), lead = (base.getDay() + 6) % 7;
+    const per = new Map();
+    const cell = (k) => { if (!per.has(k)) per.set(k, { n: 0, pnl: 0, vol: 0 }); return per.get(k); };
+    for (const x of SP.trades) { const c = cell(dayKey(x.time)); c.n++; c.vol += toE(x.eth); }
+    for (const c of SP.claims) cell(dayKey(c.time)).n++;
+    for (const p of realizedPts) cell(dayKey(p.time)).pnl += p.v;
+    let monthN = 0, monthPnl = 0, cells = "";
+    for (let i = 0; i < lead; i++) cells += `<i class="cal-pad"></i>`;
+    const today = dayKey(Date.now() / 1000);
+    for (let d = 1; d <= days; d++) {
+      const k = `${y}-${String(mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`, c = per.get(k);
+      if (c) { monthN += c.n; monthPnl += c.pnl; }
+      const cls = c ? (c.pnl > 1e-12 ? "win" : c.pnl < -1e-12 ? "loss" : "flat") : "";
+      cells += `<button class="cal-d ${cls}${k === today ? " today" : ""}${SP.day === k ? " sel" : ""}" data-act="spday" data-v="${c ? k : ""}" ${c ? "" : "disabled"} title="${c ? `${c.n} trade${c.n === 1 ? "" : "s"} · volume ${money(c.vol)} · realized ${signed(c.pnl)}` : ""}">
+        <span>${d}</span>${c ? `<b class="num">${c.n}</b>${Math.abs(c.pnl) > 1e-12 ? `<em class="num">${signed(c.pnl)}</em>` : ""}` : ""}</button>`;
+    }
+    const title = base.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+    return `<div class="cal">
+      <div class="cal-h"><button class="sp-ib" data-act="spmonth" data-v="-1" title="Previous month">‹</button><b>${title}</b><button class="sp-ib" data-act="spmonth" data-v="1" ${(SP.month || 0) >= 0 ? "disabled" : ""} title="Next month">›</button><span class="sp">&nbsp;</span><span class="dim num">${monthN} trade${monthN === 1 ? "" : "s"}</span><span class="num ${pnlCls(monthPnl)}">${signed(monthPnl)}</span></div>
+      <div class="cal-w">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w) => `<i>${w}</i>`).join("")}</div>
+      <div class="cal-g">${cells}</div>
+    </div>`;
   }
   function pageSpot() {
     if (!S.loaded || S.accFor !== S.account || SP.for !== S.account) return `<div class="sp-grid">${'<div class="skel" style="height:260px"></div>'.repeat(3)}</div><div class="skel" style="height:360px;margin-top:12px"></div>`;
@@ -853,30 +886,30 @@
       left = list.length ? `<table class="tb sp-tb"><thead><tr><th>Market</th><th>Bought</th><th>Sold</th>${SP.tab === "active" ? "<th>Value</th>" : ""}<th>PnL</th><th>Opened</th><th class="r">Action</th></tr></thead><tbody>${posRows(list)}</tbody></table>`
         : `<p class="sp-none">${SP.tab === "active" ? t("noPositions") : "No closed positions yet."} <a class="lnk" href="#/markets">${t("explore")} →</a></p>`;
     }
-    const acts = [...SP.trades.map((x) => ({ ...x, kind: x.isBuy ? "Buy" : "Sell" })), ...SP.claims.map((c) => ({ ...c, kind: "Claim" }))].filter((x) => inR(x.time)).sort((a, b) => b.time - a.time).slice(0, 80);
+    const acts = [...SP.trades.map((x) => ({ ...x, kind: x.isBuy ? "Buy" : "Sell" })), ...SP.claims.map((c) => ({ ...c, kind: "Claim" }))].filter((x) => (SP.day ? dayKey(x.time) === SP.day : inR(x.time))).sort((a, b) => b.time - a.time).slice(0, 200);
     const actRows = acts.map((x) => { const m = marketById(x.marketId); if (!m) return ""; return `<tr>
         <td><b class="${x.kind === "Sell" ? "down" : "up"}">${x.kind}</b></td>
         <td>${mkCell(m)}</td>
         <td class="num">${x.kind === "Claim" ? "—" : `<span class="tag ${x.isYes ? "yes" : "no"}">${x.isYes ? "Yes" : "No"}</span>`}</td>
-        <td class="num">${I.eth} ${fmtEth(x.eth, 4)}</td>
+        <td class="num">${inEur() ? "" : I.eth + " "}${money(toE(x.eth))}</td>
         <td class="num">${x.priceYes != null ? pct(x.isYes ? x.priceYes : WAD - x.priceYes) : "—"}</td>
         <td class="num dim">${ago(x.time)}</td>
         <td class="r">${x.hash ? `<a class="sp-ib" href="${esc(txUrl(x.hash))}" target="_blank" rel="noopener" title="Explorer">↗</a>` : `<a class="sp-ib" href="#/market/${m.id}" title="${t("view")}">${WI.to}</a>`}</td></tr>`; }).join("");
     const realizedAll = realizedPts.reduce((a, p) => a + p.v, 0);
     return `
-      <div class="sp-sub"><span class="sp-pill">${I.eth}<b class="num">${fmtEth(S.eth, 4)}</b></span><span class="sp-pill" title="Open positions">${MI.bets}<b class="num">${open.length}</b></span><span class="sp">&nbsp;</span><div class="sp-range">${ranges}</div></div>
+      <div class="sp-sub"><span class="sp-pill">${inEur() ? "" : I.eth}<b class="num">${money(toE(S.eth))}</b></span><span class="sp-pill" title="Open positions">${MI.bets}<b class="num">${open.length}</b></span><span class="sp">&nbsp;</span>${curBtn()}<div class="sp-range">${ranges}</div></div>
       <div class="sp-grid">
         <div class="card sp-card">
-          <header><b>Balance</b><span class="dim">${S.usd ? "USD" : "ETH"}</span></header>
+          <header><b>Balance</b>${curBtn()}</header>
           <div class="sp-bal">
             <div><span>Total value</span><b class="num big">${money(bal + posVal)}</b><span>Unrealized PnL</span><b class="num ${pnlCls(unreal)}">${signed(unreal)}</b></div>
             ${heatmap()}
           </div>
-          <div class="sp-foot"><div><span>Tradeable balance</span><b class="num">${money(bal)}</b></div><div class="r"><span>Your Callit wallets</span><a class="sp-pill" href="#/portfolio" data-act="pftab" data-v="wallets">${I.eth}<b class="num">${wsum.toFixed(4)}</b><em class="dim">${wallets.length}</em></a></div></div>
+          <div class="sp-foot"><div><span>Tradeable balance</span><b class="num">${money(bal)}</b></div><div class="r"><span>Your Enrorax wallets</span><a class="sp-pill" href="#/portfolio" data-act="pftab" data-v="wallets">${inEur() ? "" : I.eth}<b class="num">${money(wsum)}</b><em class="dim">${wallets.length}</em></a></div></div>
         </div>
         <div class="card sp-card">
-          <header><b>Realized PnL</b><span class="num ${pnlCls(realizedR)}">${signed(realizedR)}</span></header>
-          ${pnlChart(realizedPts, from)}
+          <header class="sp-ctabs"><button data-act="spview" data-v="pnl" aria-pressed="${SP.view !== "cal"}">Realized PnL</button><button data-act="spview" data-v="cal" aria-pressed="${SP.view === "cal"}">${CAL_IC} Calendar</button><span class="sp">&nbsp;</span>${SP.view === "cal" ? "" : `<span class="num ${pnlCls(realizedR)}">${signed(realizedR)}</span>`}</header>
+          ${SP.view === "cal" ? calendarHtml(realizedPts) : pnlChart(realizedPts, from)}
         </div>
         <div class="card sp-card">
           <header><b>Performance</b><span class="dim">${SP.range === "max" ? "All time" : SP.range}</span></header>
@@ -884,7 +917,7 @@
             <div><dt>Total PnL</dt><dd class="num ${pnlCls(realizedR + unreal)}">${signed(realizedR + unreal)}</dd></div>
             <div><dt>Realized PnL</dt><dd class="num ${pnlCls(realizedR)}">${signed(realizedR)}</dd></div>
             <div><dt>TXNS</dt><dd class="num"><span class="up">${buys}</span> / <span class="down">${sells}</span></dd></div>
-            <div><dt>Creator fees</dt><dd class="num">${fmtEth(S.creatorFees, 5)} ETH ${S.creatorFees > 0n ? `<button class="btn sm" data-act="wcreator" ${S.busy ? "disabled" : ""}>${t("withdraw")}</button>` : ""}</dd></div>
+            <div><dt>Creator fees</dt><dd class="num">${money(toE(S.creatorFees), 5)} ${S.creatorFees > 0n ? `<button class="btn sm" data-act="wcreator" ${S.busy ? "disabled" : ""}>${t("withdraw")}</button>` : ""}</dd></div>
           </dl>
           <ul class="sp-dist">${bl.map(([l, c], i) => `<li><i style="background:${c}"></i>${l}<b class="num">${bucket[i]}</b></li>`).join("")}</ul>
           <div class="sp-bar">${bl.map(([, c], i) => (bucket[i] ? `<i style="flex:${bucket[i] / nb};background:${c}"></i>` : "")).join("") || '<i style="flex:1;background:#2a2d33"></i>'}</div>
@@ -896,8 +929,8 @@
           <div class="sp-scroll">${left}</div>
         </div>
         <div class="card sp-act">
-          <header class="sp-tabs"><button aria-pressed="true">Activity</button></header>
-          <div class="sp-scroll">${actRows ? `<table class="tb sp-tb"><thead><tr><th>Type</th><th>Market</th><th>Side</th><th>Amount</th><th>Price</th><th>Age</th><th class="r"></th></tr></thead><tbody>${actRows}</tbody></table>` : `<p class="sp-none">No activity in this period.</p>`}</div>
+          <header class="sp-tabs"><button aria-pressed="true">Activity</button>${SP.day ? `<button class="sp-daychip" data-act="spday" data-v="">${fmtDay(SP.day)} ${WI.x}</button>` : ""}</header>
+          <div class="sp-scroll">${actRows ? `<table class="tb sp-tb"><thead><tr><th>Type</th><th>Market</th><th>Side</th><th>Amount</th><th>Price</th><th>Age</th><th class="r"></th></tr></thead><tbody>${actRows}</tbody></table>` : `<p class="sp-none">${SP.day ? "No trades on " + fmtDay(SP.day) + "." : "No activity in this period."}</p>`}</div>
         </div>
       </div>
       ${isOwner() && !isAdmin() ? adminMarketsHtml() : ""}`;
@@ -1018,7 +1051,7 @@
     feed: [], heat: new Map(), // marketId -> ETH traded in the last 24h
     trades: {}, takes: {}, leaders: null, homeTakes: [],
     hub: { on: !!HUB, paid: new Map(), profile: null, table: null, count: 0 },
-    names: new Map(), usd: 0, nActive: 0, pfTab: LS.get("callit.pftab") === "wallets" ? "wallets" : "spot", active: null, ext: null, accFor: null, hubFor: null, ids: new Map(), idsN: 0, rwAt: 0, rwBusy: null, net: { ok: null, gas: null, block: 0 },
+    names: new Map(), usd: 0, eur: 0, cur: LS.get("callit.cur") === "ETH" ? "ETH" : "EUR", nActive: 0, pfTab: LS.get("callit.pftab") === "wallets" ? "wallets" : "spot", active: null, ext: null, accFor: null, hubFor: null, ids: new Map(), idsN: 0, rwAt: 0, rwBusy: null, net: { ok: null, gas: null, block: 0 },
     rw: { name: "", err: "", edit: false }, rwTab: "rewards", refs: null, series: null, lb: null,
     ui: { f: { traders: "", vol: "", stake: "" }, rw: 50, cat: "all", q: "", sort: "featured", state: "open", tab: "buy", side: "yes", amount: "", take: "", confirm: null, err: "" },
     busy: null,
@@ -1123,7 +1156,7 @@
     paintStatus();
   }
   async function refreshUsd() {
-    try { const r = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd"); const j = await r.json(); if (j && j.ethereum && j.ethereum.usd) S.usd = Number(j.ethereum.usd); } catch {}
+    try { const r = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd,eur"); const j = await r.json(); if (j && j.ethereum) { if (j.ethereum.usd) S.usd = Number(j.ethereum.usd); if (j.ethereum.eur) S.eur = Number(j.ethereum.eur); if (route().name === "portfolio") render(); } } catch {}
   }
   async function refresh() {
     refreshNet();
@@ -1258,7 +1291,7 @@
   const go = (h) => { location.hash = h; };
 
   // ═════════════════════════════ icons ═════════════════════════════
-  const LOGO = `<svg class="logo" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="cl-m"><rect width="24" height="24" fill="#fff"/><path d="M0.500 21.500 9.200 12.800" stroke="#000" stroke-width="1.700"/></mask></defs><path mask="url(#cl-m)" fill="currentColor" d="M12 1.200A10.800 10.800 0 0 0 1.200 12 10.800 10.800 0 0 0 12 22.800c3.300 0 6.200-1.400 8.200-3.700l-4.100-3.500A5.400 5.400 0 1 1 16.100 8.400l4.100-3.500A10.800 10.800 0 0 0 12 1.200Z"/></svg>`;
+  const LOGO = `<svg class="logo" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="cl-m"><rect width="24" height="24" fill="#fff"/><path d="M1 20.500 8.500 13" stroke="#000" stroke-width="1.700"/></mask></defs><path mask="url(#cl-m)" fill="currentColor" d="M3 2h18l-2.600 4.600H8.600v3.100h8.600l-2.400 4.300H8.600v3.400h9.800L21 22H3z"/></svg>`;
   const I = {
     theme: `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"/></svg>`,
     gas: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.300" aria-hidden="true"><path d="M2 11V2.500A1.500 1.500 0 0 1 3.500 1h3A1.500 1.500 0 0 1 8 2.500V11M1 11h8M2.500 4.500h5M8 5l1.700 1.300V9a.8.8 0 0 0 1.600 0V4.500L9.600 3"/></svg>`,
@@ -1312,7 +1345,7 @@
     else if (S.account) right = `<div class="hd-acct">${notch(I.eth, fmtEth(S.eth, 4) + " ETH", "copyv", S.account, "Copy wallet address")}${profileMenu()}</div>`;
     else right = `<button class="pill" data-act="connect">${t("connect")}</button>`;
     $("#bar").innerHTML = `
-      <a class="brand" href="#/" aria-label="Callit">${LOGO}<span>CALLIT</span></a>
+      <a class="brand" href="#/" aria-label="Enrorax">${LOGO}<span>ENRORAX</span></a>
       <nav class="nav tabs">${links}</nav>
       <div class="tools">
         ${LIVE ? "" : chip}
@@ -1402,7 +1435,7 @@
         ${SOCIAL.x ? `<a class="sb-b" href="${esc(SOCIAL.x)}" target="_blank" rel="noopener" title="X">${I.x}</a>` : ""}
         ${CA ? `<button class="sb-b" data-act="copyca" title="${t("caCopy")}"><b>CA</b><span class="num">${short(CA)}</span>${I.copy}</button>` : `<span class="sb-b dim" title="${t("caTitleSoon")}"><b>CA</b> ${t("caSoonShort")}</span>`}
         <a class="sb-b" href="#/docs">${I.docs}<span>${t("docs")}</span></a>
-        <span class="sb-copy">© ${new Date().getFullYear()} callit</span>
+        <span class="sb-copy">© ${new Date().getFullYear()} enrorax</span>
       </div>`;
   }
   const compact = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n));
@@ -1916,7 +1949,7 @@
     if (!LIVE) return gate(t("pfTitle"));
     const tabs = `<nav class="pf-cats">${[["spot", "Spot"], ["wallets", "Wallets"]].map(([k, l]) => `<button data-act="pftab" data-v="${k}" aria-pressed="${S.pfTab === k}">${l}</button>`).join("")}</nav>`;
     if (S.pfTab === "wallets") return `<div class="pf-shell">${banner()}${tabs}${pageWallets()}</div>`;
-    const body = !S.account ? `<div class="empty"><b>${t("pfConnect")}</b><div class="l-row" style="justify-content:center"><button class="btn primary" data-act="connect">${t("connectWallet")}</button><button class="btn" data-act="pftab" data-v="wallets">Use a Callit wallet</button></div></div>` : pageSpot();
+    const body = !S.account ? `<div class="empty"><b>${t("pfConnect")}</b><div class="l-row" style="justify-content:center"><button class="btn primary" data-act="connect">${t("connectWallet")}</button><button class="btn" data-act="pftab" data-v="wallets">Use a Enrorax wallet</button></div></div>` : pageSpot();
     return `<div class="pf-wrap">${banner()}${tabs}${body}</div>${footer()}`;
   }
 
@@ -2080,7 +2113,7 @@
   function pageDocs() {
     const i = S.info, cfee = i.creatorFeeBps / 100, pfee = i.protocolFeeBps / 100, fee = cfee + pfee;
     const secs = [
-      ["dc1", `<p>Callit is a place to trade on questions that have a Yes or No answer. Each question is a market. You buy Yes if you think it will happen, No if you think it won't. When the answer is known, every share on the right side pays 1 ETH and the other side pays nothing.</p>
+      ["dc1", `<p>Enrorax is a place to trade on questions that have a Yes or No answer. Each question is a market. You buy Yes if you think it will happen, No if you think it won't. When the answer is known, every share on the right side pays 1 ETH and the other side pays nothing.</p>
         <p>Anyone can open a market, and whoever opens one earns a cut of every trade on it. There is no company in the middle holding the money: it sits in a contract on Robinhood Chain until the market is settled.</p>`],
       ["dc2", `<p>The price of a Yes share is always between 0 and 1 ETH, and Yes plus No always adds up to 1. A Yes price of 0.62 reads as "the market thinks this is 62% likely".</p>
         <p>Nobody sets the price by hand. Each market has a pool holding Yes and No shares, and the price comes from the balance between the two:</p>
@@ -2094,11 +2127,11 @@
         <p>The liquidity is what lets people trade from the first minute. It is not a fee. When the market is settled you get back whatever the pool still holds on the winning side. That can be more or less than you put in, depending on how people traded: if most traders bet on the right side, the pool pays them and you get back less.</p>
         <p>Write questions that can be settled without an argument: one event, one date, one public source.</p>
         <p><b>Ranking.</b> The home page and the markets list are sorted by how much ETH the creator put in. The three biggest stakes get a Boosted tag. If you want your question seen, stake more: it also makes the price steadier, which traders prefer.</p>
-        <p><b>Network fees.</b> Whoever opens a market pays the network fee for it, and traders pay their own. Callit does not pay gas for anyone.</p>`],
+        <p><b>Network fees.</b> Whoever opens a market pays the network fee for it, and traders pay their own. Enrorax does not pay gas for anyone.</p>`],
       ["dc5", `<p>Every buy and every sell pays <span class="num">${fee}%</span>:</p>
         <ul><li><span class="num">${cfee}%</span> goes to whoever opened the market.</li><li><span class="num">${pfee}%</span> goes to the protocol.</li></ul>
         <p>That is all. No fee to open a market, to claim winnings or to withdraw. A market keeps the fee it was opened with, so it can't change on you halfway through. See <a class="lnk" href="#/rewards">Creator rewards</a> for what creators earn.</p>`],
-      ["dc6", `<p>When trading closes, the Callit admin wallet reads the rules written on the market and declares the result: Yes, No, or Cancelled.</p>
+      ["dc6", `<p>When trading closes, the Enrorax admin wallet reads the rules written on the market and declares the result: Yes, No, or Cancelled.</p>
         <ul><li><b>Yes or No:</b> each winning share pays 1 ETH. Click Claim on the market or in your portfolio.</li><li><b>Cancelled:</b> used when a question can't be settled fairly. Every share, Yes or No, pays 0.5 ETH.</li></ul>
         <p>If the admin has not settled a market 30 days after it closed, anyone can cancel it from the market page. Money can't stay locked because someone forgot.</p>`],
       ["dc7", `<p>When you buy, you can attach a note of up to 140 characters saying why. It is saved with the trade and shown on the market next to the amount you put in. Notes are public and can't be edited or deleted, so write accordingly.</p>`],
@@ -2488,6 +2521,10 @@
     pfwallets() { S.pfTab = "wallets"; LS.set("callit.pftab", "wallets"); S.ui.menu = false; renderBar(route()); if (route().name === "portfolio") render(); },
     pfrange(el) { SP.range = el.dataset.v; LS.set("callit.pfrange", SP.range); render(); },
     sptab(el) { SP.tab = el.dataset.v; smooth(render); },
+    spview(el) { SP.view = el.dataset.v; smooth(render); },
+    spmonth(el) { SP.month = Math.min(0, (SP.month || 0) + Number(el.dataset.v)); render(); },
+    spday(el) { SP.day = SP.day === el.dataset.v ? "" : el.dataset.v; render(); },
+    curswap() { S.cur = S.cur === "EUR" ? "ETH" : "EUR"; LS.set("callit.cur", S.cur); if (S.cur === "EUR" && !S.eur) refreshUsd(); render(); },
     async adpick(el) { AD.sel = el.dataset.v; AD.det = null; render(); await loadAdminDetail(AD.sel); if (route().name === "admin") render(); },
     async adreload() { AD.list = AD.list || null; await loadAdmin(true); render(); },
     async adclear() { await adminTx("name", "adminSetName", [AD.sel, ""]); },
@@ -2495,7 +2532,7 @@
     async adimport() { await adminImport(); },
     async wlcreate() {
       await Vault.unlock();
-      const f = await Modal.form({ title: "Create a wallet", text: "A new wallet is generated in your browser. Back up its private key: Callit can't recover it.", fields: [{ k: "n", label: "Name", value: "Wallet " + (Vault.list().length + 1) }], ok: "Create" });
+      const f = await Modal.form({ title: "Create a wallet", text: "A new wallet is generated in your browser. Back up its private key: Enrorax can't recover it.", fields: [{ k: "n", label: "Name", value: "Wallet " + (Vault.list().length + 1) }], ok: "Create" });
       const a = await Vault.add(f.n.slice(0, 24), ethers.Wallet.createRandom().privateKey);
       toast("Wallet created · " + short(a)); await loadWalletData(); wlPaint();
     },
@@ -2692,5 +2729,6 @@
     await refresh();
     setInterval(() => { if (!document.hidden && !S.busy) refresh(); }, 15000);
     setInterval(pollLive, 5000);
+    refreshUsd(); setInterval(refreshUsd, 60000);
   })();
 })();
