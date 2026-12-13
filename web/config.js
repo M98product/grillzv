@@ -10,7 +10,7 @@ window.GRILLZV_CONFIG = {
 
   contracts: {
     46630: "", // ← contract address on testnet
-    4663: "", //  ← contract address on mainnet
+    4663: "0x5BD5351d413947EE492CA5db2C440ad5AC9edc1e", //  ← contract address on mainnet
   },
 
   chains: {
