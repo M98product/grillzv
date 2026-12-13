@@ -704,7 +704,7 @@
     spark: `<svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 .8 8.400 5.600 13.200 7 8.400 8.400 7 13.200 5.600 8.400.8 7 5.600 5.600z" fill="currentColor"/></svg>`,
     search: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.400" aria-hidden="true"><circle cx="5.200" cy="5.200" r="3.900"/><path d="M8.100 8.100 11 11" stroke-linecap="round"/></svg>`,
     sliders: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linecap="round" aria-hidden="true"><path d="M2 3.500h6M11 3.500h1M2 10.500h1M6 10.500h6"/><circle cx="9.500" cy="3.500" r="1.500"/><circle cx="4.500" cy="10.500" r="1.500"/></svg>`,
-    eth: `<svg width="9" height="13" viewBox="0 0 9 14" aria-hidden="true"><path d="M4.500 0 0 7.300l4.500 2.600L9 7.300z" fill="currentColor"/><path d="M4.500 10.700 0 8.100 4.500 14 9 8.100z" fill="currentColor" opacity=".6"/></svg>`,
+    eth: `<span class="eth-ic" title="ETH on Robinhood Chain"><svg width="9" height="13" viewBox="0 0 9 14" aria-hidden="true"><path d="M4.500 0 0 7.300l4.500 2.600L9 7.300z" fill="currentColor"/><path d="M4.500 10.700 0 8.100 4.500 14 9 8.100z" fill="currentColor" opacity=".6"/></svg><i class="rh-b"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.600 1.400C6.400 1.600 3.900 3.800 3.200 7.400L2.300 10.600l.8.200.7-2.300c3.500-.4 5.600-3.200 5.800-7.100z" fill="#0b0d10"/><path d="M8.300 2.900 4.100 8.100" stroke="#00c805" stroke-width=".7" fill="none"/></svg></i></span>`,
     pts: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 14.100 4.500v7L8 15 1.900 11.500v-7z" fill="none" stroke="currentColor" stroke-width="1.500"/><path d="M8 5 11 10H5z" fill="currentColor"/></svg>`,
     bolt: `<svg width="9" height="12" viewBox="0 0 9 12" aria-hidden="true"><path d="M5.500 0L0 7h3.500L3 12l6-7.500H5.300z" fill="currentColor"/></svg>`,
     copy: `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.500"/><path d="M8 4V2.500A1.500 1.500 0 0 0 6.500 1h-4A1.500 1.500 0 0 0 1 2.500v4A1.500 1.500 0 0 0 2.500 8H4"/></svg>`,
@@ -741,7 +741,7 @@
     let right;
     if (r.name === "home") right = `<a class="pill" href="#/markets">${t("openApp")}</a>`;
     else if (!LIVE) right = r.name === "deploy" ? "" : `<a class="pill" href="#/launch">${t("launch")}</a>`;
-    else if (S.account) right = `<button class="pill ghost" data-act="disconnect" title="${t("disconnect")}"><span class="num">${fmtEth(S.eth, 3)} ETH</span><span class="dim">${short(S.account)}</span></button>`;
+    else if (S.account) right = `<button class="pill ghost" data-act="disconnect" title="${t("disconnect")}">${I.eth}<span class="num">${fmtEth(S.eth, 3)} ETH</span><span class="dim">${short(S.account)}</span></button>`;
     else right = `<button class="pill" data-act="connect">${t("connect")}</button>`;
     $("#bar").innerHTML = `
       <a class="brand" href="#/" aria-label="Callit">${LOGO}<span>CALLIT</span></a>
@@ -769,7 +769,6 @@
     return `
       <div class="sb-l">
         <span class="sb-i" title="${t("tradersN")}">${I.user}<span class="num live-n" data-n="traders">${LIVE && S.loaded ? compact(S.info.accountCount) : "—"}</span></span>
-        <span class="sb-i" title="${t("sbActiveTip")}"><i class="sb-dot"></i><span class="num live-n" data-n="active">${LIVE && S.loaded ? S.active : "—"}</span><span class="dim">${t("sbActive")}</span></span>
         <span class="sb-i" title="Gas">${I.gas}<span class="num">${gas == null ? "—" : gas < 0.01 ? gas.toFixed(4) : gas.toFixed(2)}</span><span class="dim">${t("sbGas")}</span></span>
         <span class="sb-sep"></span>
         ${st}

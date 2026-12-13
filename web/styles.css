@@ -979,3 +979,9 @@ button.ca2.done i em::after { content: "d"; }
 .live-n { display: inline-block; transition: color .3s; }
 .live-n.bump { color: var(--up); animation: bump .6s var(--ease-out); }
 @keyframes bump { 0% { transform: translateY(5px); opacity: .3; } 100% { transform: none; opacity: 1; } }
+
+/* ETH with a small Robinhood Chain badge */
+.eth-ic { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #2b2f36; color: #e8eaee; vertical-align: -3px; flex: none; }
+.eth-ic > svg { width: 7px; height: 11px; }
+.eth-ic .rh-b { position: absolute; right: -4px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%; background: #00c805; box-shadow: 0 0 0 1.5px var(--bg, #08090b); display: grid; place-items: center; }
+.eth-ic .rh-b svg { width: 8px; height: 8px; }
