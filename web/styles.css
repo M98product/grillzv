@@ -1459,3 +1459,25 @@ b, strong, th { font-weight: 600; }
 .ad-note { margin: 0; padding: 10px 14px; font-size: 12px; color: var(--dim); }
 .ad-note.warn { color: #f5a524; }
 .ad-det > h4 { font-weight: 500; }
+
+/* ═════════════ v16 — review polish ═════════════ */
+h1.title { font-size: 28px !important; line-height: 1.15; }
+.page-head .sub, .page-head p { font-size: 13px; color: var(--dim); margin-top: 6px; }
+.page-head { margin-bottom: 18px; }
+.medal { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-style: normal; font-size: 12px; font-weight: 600; color: #0b0c0f; }
+.medal.m1 { background: #f5c243; } .medal.m2 { background: #c9ced6; } .medal.m3 { background: #c47a3d; }
+.lb-who { display: inline-flex; align-items: center; gap: 9px; }
+.lb-who .ava { border-radius: 50%; flex: none; }
+.tb th { font-weight: 500; font-size: 11px; color: var(--dim); }
+.tb td { font-size: 13px; }
+.empty { border-radius: 10px; border: 1px dashed var(--line-strong); padding: 36px 20px; }
+.empty b { font-size: 16px !important; margin-bottom: 4px; }
+.empty .btn { margin-top: 14px; }
+.toast { border-radius: 8px; font-size: 13px; background: #14161c; color: #fcfcfc; border: 1px solid var(--line-strong); box-shadow: 0 16px 50px #000a; }
+.toast.bad { border-color: #ff5c7c66; }
+.toast a { color: #8fa2ff; }
+.banner { border-radius: 8px; font-size: 13px; }
+input, textarea, select { border-radius: 8px; }
+.field input, .field textarea, .field select, .form input, .form textarea, .form select { border-radius: 8px; }
+.spin { border-color: #ffffff55; border-top-color: #fff; }
+.amt input { font-family: var(--sans) !important; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }

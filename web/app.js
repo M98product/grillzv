@@ -587,7 +587,7 @@
           if (value + reserve > bal) throw new Error(`${wlName(a)}: balance too low for ${fmtEth(value, 4)} ETH plus fee.`);
           const tx = await signer.sendTransaction({ to: dst, value, gasLimit: gas, ...(Vault.isMine(a) && !(S.ext && same(a, S.ext)) ? fee : {}) });
           toast(`${wlName(a)} → ${wlName(dst)}: ${fmtEth(value, 4)} ETH sent`, txUrl(tx.hash));
-          await tx.wait(); ok++;
+          await waitTx(tx); ok++;
         } catch (e) { if (errText(e) !== t("rejected")) toast(errText(e), "", true); }
       }
     } finally {
@@ -622,6 +622,9 @@
   async function loadAdmin(force) {
     if (!LIVE || !S.loaded) return;
     if (!force && AD.list && Date.now() - AD.at < 30000) return;
+    try { await loadAdminInner(); } catch (e) { console.error(e); if (!AD.list) AD.list = []; toast("Could not load the people list. Press Refresh.", "", true); }
+  }
+  async function loadAdminInner() {
     if (hubRead) { try { AD.owner = await hubRead.owner(); AD.v2 = true; } catch { AD.v2 = false; AD.owner = null; } S.hubV2 = AD.v2; }
     try { AD.vault = await loadVault(null); } catch { AD.vault = null; }
     try { const m = new ethers.Contract(ADDRESS, ABI, netProvider); const [vault, share, paid] = await Promise.all([m.rewardsVault(), m.rewardsShareBps(), m.rewardsPaid()]); AD.auto = { v2: true, vault, share: Number(share), paid }; } catch { AD.auto = { v2: false }; }
@@ -693,7 +696,7 @@
   async function runUpgrade(pct) {
     const save = () => LS.set("quorum.up", JSON.stringify(UP));
     const signer = await Wallet.signer();
-    const dep = async (abi, code, args) => { const tx = await sendTx(signer, await new ethers.ContractFactory(abi, code, signer).getDeployTransaction(...args)); toast(t("sent"), txUrl(tx.hash)); const rc = await tx.wait(); if (!rc || !rc.contractAddress || rc.status === 0) throw new Error("A deployment failed on-chain."); return rc.contractAddress; };
+    const dep = async (abi, code, args) => { const tx = await sendTx(signer, await new ethers.ContractFactory(abi, code, signer).getDeployTransaction(...args)); toast(t("sent"), txUrl(tx.hash)); const rc = await waitTx(tx); if (!rc || !rc.contractAddress || rc.status === 0) throw new Error("A deployment failed on-chain."); return rc.contractAddress; };
     AD.busy = "up";
     try {
       if (!UP.markets) { AD.upStep = 1; render(); UP.markets = await dep(ABI, BYTECODE, [[], [], [], []]); save(); }
@@ -701,7 +704,7 @@
       if (!UP.vault) { AD.upStep = 3; render(); UP.vault = await dep(V_ABI, V_BYTECODE, [UP.hub, AD.vault ? AD.vault.rate : 10n ** 12n]); save(); }
       AD.upStep = 4; render();
       const m = new ethers.Contract(UP.markets, ABI, signer);
-      const tx = await sendTx(signer, await m.setRewards.populateTransaction(UP.vault, pct * 100)); toast(t("sent"), txUrl(tx.hash)); await tx.wait();
+      const tx = await sendTx(signer, await m.setRewards.populateTransaction(UP.vault, pct * 100)); toast(t("sent"), txUrl(tx.hash)); await waitTx(tx);
       UP.done = true; save(); toast("Upgrade complete");
     } finally { AD.busy = ""; AD.upStep = 0; render(); }
   }
@@ -849,12 +852,14 @@
   const SP = { for: null, at: 0, trades: [], claims: [], range: LS.get("callit.pfrange") || "7d", tab: "active", view: "pnl", month: 0, day: "" };
   const RANGE = { "1d": 86400, "7d": 7 * 86400, "30d": 30 * 86400, max: Infinity };
   const toE = (w) => Number(ethers.formatEther(w || 0n));
+  const loadSpotLists = (ms, who) => Promise.all(ms.map((m) => api.loadTrades(m.id, m.tradeCount).then((xs) => xs.filter((x) => same(x.trader, who)).map((x) => ({ ...x, marketId: m.id })))));
   async function loadSpot(force) {
     if (!S.account || !S.loaded) return;
     if (!force && SP.for === S.account && Date.now() - SP.at < 30000) return;
     const who = S.account;
     const ms = S.markets.filter((m) => m.tradeCount > 0);
-    const lists = await Promise.all(ms.map((m) => api.loadTrades(m.id, m.tradeCount).then((xs) => xs.filter((x) => same(x.trader, who)).map((x) => ({ ...x, marketId: m.id }))).catch(() => [])));
+    let lists;
+    try { lists = await loadSpotLists(ms, who); SP.err = false; } catch (e) { console.error(e); if (who === S.account && SP.for !== who) { SP.err = true; } return; }
     let claims = [];
     try {
       const c = new ethers.Contract(ADDRESS, ABI, netProvider);
@@ -1043,6 +1048,7 @@
     </div>`;
   }
   function pageSpot() {
+    if ((S.accErr && S.accFor !== S.account) || (SP.err && SP.for !== S.account) || (S.loadError && !S.loaded)) return loadFail("your portfolio");
     if (!S.loaded || S.accFor !== S.account || SP.for !== S.account) return `<div class="sp-grid">${'<div class="skel" style="height:260px"></div>'.repeat(3)}</div><div class="skel" style="height:360px;margin-top:12px"></div>`;
     const { rows, realizedPts } = spotBook(), span = RANGE[SP.range], from = span === Infinity ? -Infinity : nowS() - span;
     const open = rows.filter((r) => r.open), hist = rows.filter((r) => !r.open);
@@ -1197,7 +1203,7 @@
         const c = read.connect(signer);
         const tx = await sendTx(signer, await c[method].populateTransaction(...args, value ? { value } : {}));
         toast(t("sent"), txUrl(tx.hash));
-        const rc = await tx.wait();
+        const rc = await waitTx(tx);
         let id = null;
         for (const log of rc.logs) {
           try { const p = c.interface.parseLog(log); if (p && p.name === "MarketCreated") id = Number(p.args.id); } catch {}
@@ -1267,7 +1273,7 @@
   async function vaultSend(method, args, value) {
     const signer = await Wallet.signer(), c = new ethers.Contract(VAULT, V_ABI, signer);
     const tx = await sendTx(signer, await c[method].populateTransaction(...args, value ? { value } : {}));
-    toast(t("sent"), txUrl(tx.hash)); await tx.wait(); return { hash: tx.hash };
+    toast(t("sent"), txUrl(tx.hash)); await waitTx(tx); return { hash: tx.hash };
   }
   const avRead = AVATARS ? new ethers.Contract(AVATARS, AV_ABI, netProvider) : null;
   const PFP = new Map(), pfpWant = new Set();
@@ -1326,7 +1332,7 @@
           if (Site.on()) { let b = ""; bytes.forEach((x) => (b += String.fromCharCode(x))); const r = await Site.post("set", "Quorum: update my profile", { pfp: btoa(b) }); Site.clear(S.account); return r; }
           const signer = await Wallet.signer(), c = new ethers.Contract(AVATARS, AV_ABI, signer);
           const tx = await sendTx(signer, await c.setAvatar.populateTransaction(bytes));
-          toast(t("sent"), txUrl(tx.hash)); await tx.wait(); return { hash: tx.hash };
+          toast(t("sent"), txUrl(tx.hash)); await waitTx(tx); return { hash: tx.hash };
         }, "Profile picture saved");
         if (res) { PFP.set(S.account.toLowerCase(), URL.createObjectURL(blob)); render(); }
       } catch (e) { toast(errText(e), "", true); }
@@ -1355,7 +1361,7 @@
       const c = new ethers.Contract(HUB, HUB_ABI, signer);
       const tx = await sendTx(signer, await c[method].populateTransaction(...args, value ? { value } : {}));
       toast(t("sent"), txUrl(tx.hash));
-      await tx.wait();
+      await waitTx(tx);
       return { hash: tx.hash };
     },
   };
@@ -1450,8 +1456,8 @@
       await warmRewards(false);
     } else if (r.name === "leaders" || r.name === "rewards") {
       if (!force && Date.now() - (S.ldAt || 0) < 60000) return;
-      S.leaders = await api.loadLeaders(S.info.accountCount);
-      if (hubRead) await Hub.names(S.leaders.map((x) => x.addr));
+      try { S.leaders = await api.loadLeaders(S.info.accountCount); } catch (e) { console.error(e); if (!S.leaders) S.leaders = []; S.rwErr = true; return; }
+      if (hubRead) await Hub.names(S.leaders.map((x) => x.addr)).catch(() => {});
       S.ldAt = Date.now();
     } else if (r.name === "home") {
       const ms = S.markets.filter((m) => m.takeCount > 0).sort((a, b) => b.lastTradeAt - a.lastTradeAt).slice(0, 8);
@@ -1522,10 +1528,10 @@
       if (!refresh._first) { refresh._first = 1; render(); }
       const who = S.account;
       await Promise.all([
-        who ? api.loadAccount(who, markets.length).then((a) => { if (who !== S.account) return; S.eth = a.eth; S.creatorFees = a.creatorFees; S.positions = a.positions; S.rec = a.rec; S.accFor = who; }) : Promise.resolve(),
-        hubRead ? Hub.load(who).then((h) => { if (who !== S.account) return; Object.assign(S.hub, h); S.hubFor = who; if (S.hub.profile && !S.rw.name) S.rw.name = S.hub.profile.name; }).catch((e) => console.error(e)) : Promise.resolve(),
+        who ? api.loadAccount(who, markets.length).then((a) => { if (who !== S.account) return; S.eth = a.eth; S.creatorFees = a.creatorFees; S.positions = a.positions; S.rec = a.rec; S.accFor = who; S.accErr = false; }).catch((e) => { console.error(e); if (who === S.account && S.accFor !== who) S.accErr = true; }) : Promise.resolve(),
+        hubRead ? Hub.load(who).then((h) => { if (who !== S.account) return; Object.assign(S.hub, h); S.hubFor = who; S.hubErr = false; if (S.hub.profile && !S.rw.name) S.rw.name = S.hub.profile.name; }).catch((e) => { console.error(e); if (who === S.account && S.hubFor !== who) S.hubErr = true; }) : Promise.resolve(),
       ]);
-      await loadRouteData(false);
+      try { await loadRouteData(false); } catch (e) { console.error(e); }
     } catch (e) {
       console.error(e);
       S.loadError = true;
@@ -1553,8 +1559,8 @@
     S.rwBusy = (async () => {
       S.leaders = await api.loadLeaders(S.info.accountCount);
       await Promise.all([Hub.names(S.leaders.map((x) => x.addr)), loadRewardsData()]);
-      S.rwAt = Date.now(); S.rwFor = S.account || "";
-    })().catch((e) => console.error(e)).finally(() => { S.rwBusy = null; });
+      S.rwAt = Date.now(); S.rwFor = S.account || ""; S.rwErr = false;
+    })().catch((e) => { console.error(e); if (!S.leaders) S.leaders = []; if (S.lb == null) S.lb = []; S.rwErr = true; }).finally(() => { S.rwBusy = null; });
     return S.rwBusy;
   }
 
@@ -1578,6 +1584,13 @@
     return msg;
   }
   // Estimate gas on the public RPC and hand the wallet a ready gas limit: some wallets fail their own estimate on deployments.
+  async function waitTx(tx) {
+    let rc = null;
+    try { rc = await netProvider.waitForTransaction(tx.hash, 1, 120000); } catch { rc = null; }
+    if (!rc) throw new Error("The network is slow to confirm this transaction. It may still go through: check your wallet, then refresh.");
+    if (rc.status === 0) throw new Error("The transaction failed on-chain.");
+    return rc;
+  }
   async function sendTx(signer, req) {
     const from = await signer.getAddress();
     let gasLimit = null;
@@ -1589,6 +1602,8 @@
   async function act(key, fn, okMsg) {
     if (S.busy) return;
     S.busy = key; S.ui.err = ""; render();
+    // never leave the buttons locked if a wallet window is closed without an answer
+    clearTimeout(act._t); act._t = setTimeout(() => { if (S.busy === key) { S.busy = null; render(); toast("Still waiting for your wallet. Buttons are unlocked: try again if nothing happened.", "", true); } }, 150000);
     let res = null;
     try {
       res = await fn();
@@ -1600,9 +1615,10 @@
       if (msg !== t("rejected")) toast(msg, "", true);
       res = null;
     }
-    S.busy = null;
-    SP.at = 0; WL.at = 0; AD.at = 0;
+    S.busy = null; clearTimeout(act._t);
+    SP.at = 0; WL.at = 0; AD.at = 0; S.rwAt = 0;
     await refresh();
+    if (res) setTimeout(() => { SP.at = 0; S.rwAt = 0; if (!S.busy) refresh(); }, 2500);
     return res;
   }
 
@@ -1759,6 +1775,7 @@
       </div>` : ""}
     </div>`;
   }
+  const loadFail = (what) => `<div class="empty"><b>Could not load ${what}</b>The network did not answer. Your funds and data are safe.<br><button class="btn primary" data-act="retry">Try again</button></div>`;
   const banner = () => (LIVE && !isAddr(CONFIG_ADDR) ? `<div class="banner"><span>${t("localBanner")}</span><a href="#/deploy">${t("contract")} →</a></div>` : "");
   const notLive = () => `<div class="empty"><b>${t("notLiveTitle")}</b>${t("notLiveSub", { net: esc(CHAIN.name) })}<br><a class="btn primary" href="#/launch">${t("launch")}</a></div>`;
   const gate = (title) => `<div class="wrap"><div class="page-head"><h1 class="title">${title}</h1></div>${notLive()}</div>${footer()}`;
@@ -2326,8 +2343,9 @@
     else {
       const traders = all.filter((x) => x.trades > 0).sort(big("volume")).slice(0, 25);
       const creators = all.filter((x) => x.marketsCreated > 0).sort(big("creatorVolume")).slice(0, 25);
-      const tr = traders.map((x, i) => `<tr><td class="dim num">${i + 1}</td><td>${addrLink(x.addr)}${me(x.addr)}</td><td class="r num">${x.trades}</td><td class="r num">${fmtEth(x.volume, 3)} ETH</td></tr>`).join("");
-      const cr = creators.map((x, i) => `<tr><td class="dim num">${i + 1}</td><td>${addrLink(x.addr)}${me(x.addr)}</td><td class="r num">${x.marketsCreated}</td><td class="r num">${fmtEth(x.creatorVolume, 3)} ETH</td><td class="r num">${fmtEth(x.creatorEarned, 4)} ETH</td></tr>`).join("");
+      const medal = (i) => (i < 3 ? `<i class="medal m${i + 1}">${i + 1}</i>` : `<span class="dim num">${i + 1}</span>`);
+      const tr = traders.map((x, i) => `<tr><td>${medal(i)}</td><td><span class="lb-who">${avatar(x.addr, 24)}${addrLink(x.addr)}${me(x.addr)}</span></td><td class="r num">${x.trades}</td><td class="r num">${fmtEth(x.volume, 3)} ETH</td></tr>`).join("");
+      const cr = creators.map((x, i) => `<tr><td>${medal(i)}</td><td><span class="lb-who">${avatar(x.addr, 24)}${addrLink(x.addr)}${me(x.addr)}</span></td><td class="r num">${x.marketsCreated}</td><td class="r num">${fmtEth(x.creatorVolume, 3)} ETH</td><td class="r num">${fmtEth(x.creatorEarned, 4)} ETH</td></tr>`).join("");
       body = `<div class="two-col">
         <div class="card pad"><h2 class="h">${t("topTraders")}</h2>${tr ? `<div class="scroll-x"><table class="tb"><thead><tr><th>#</th><th>${t("account")}</th><th class="r">${t("trades")}</th><th class="r">${t("volume")}</th></tr></thead><tbody>${tr}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}</div>
         <div class="card pad"><h2 class="h">${t("topCreators")}</h2>${cr ? `<div class="scroll-x"><table class="tb"><thead><tr><th>#</th><th>${t("account")}</th><th class="r">${t("marketsN")}</th><th class="r">${t("volOnMarkets")}</th><th class="r">${t("earned")}</th></tr></thead><tbody>${cr}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}</div>
@@ -2422,10 +2440,12 @@
       const tb = xpTable();
       body = `<p class="sub" style="margin:0 0 18px">${t("ranksSub")}</p><div class="rk-grid">${RANKS.map((r, i) => `<div class="card rk-card${P && rankOfXp(effXp(P.xp, P.boost)) === i ? " cur" : ""}" style="--rk:${r.c}">${rankIcon(i, 54)}<b>${r.n}</b><span class="num">${t("fromXp", { xp: tb[i].toLocaleString("en-US") })}</span><em class="num">${r.x}X</em></div>`).join("")}</div>`;
     } else if (tab === "board") {
-      const rows = (S.lb || []).map((x, i) => `<tr${same(x.addr, S.account) ? ' class="cur"' : ""}><td class="num dim">${i + 1}</td><td><span class="lb-who">${avatar(x.addr, 24)}${addrLink(x.addr)}</span></td><td>${rankTag(x.rank)}</td><td class="r num">${RANKS[x.rank].x}X</td><td class="r num">${x.refs}</td><td class="r num"><b>${x.pts.toLocaleString("en-US")}</b></td></tr>`).join("");
+      const rows = (S.lb || []).map((x, i) => `<tr${same(x.addr, S.account) ? ' class="cur"' : ""}><td>${i < 3 ? `<i class="medal m${i + 1}">${i + 1}</i>` : `<span class="dim num">${i + 1}</span>`}</td><td><span class="lb-who">${avatar(x.addr, 24)}${addrLink(x.addr)}</span></td><td>${rankTag(x.rank)}</td><td class="r num">${RANKS[x.rank].x}X</td><td class="r num">${x.refs}</td><td class="r num"><b>${x.pts.toLocaleString("en-US")}</b></td></tr>`).join("");
       body = `<p class="sub" style="margin:0 0 18px">${t("lbSub")}</p>${!H.on ? `<p class="soft">${t("rwOff")}</p>` : S.lb == null ? '<div class="skel"></div>' : rows ? `<div class="card scroll-x"><table class="tb lb"><thead><tr><th>#</th><th>${t("account")}</th><th>${t("refRank")}</th><th class="r">${t("multiplier")}</th><th class="r">${t("rwRefStats")}</th><th class="r">${t("pointsLbl")}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="soft">${t("noLeaders")}</p>`}`;
     } else if (!LIVE || !H.on) {
       body = `<div class="empty"><b>${t("rwTitle")}</b>${t("rwOff")}</div>`;
+    } else if (S.account && ((S.hubErr && S.hubFor !== S.account) || (S.loadError && !S.loaded))) {
+      body = loadFail("your rewards");
     } else if (S.account && (!S.loaded || S.hubFor !== S.account)) {
       body = `<div class="rx-skel"><div class="skel" style="height:190px"></div><div class="skel" style="height:56px"></div><div class="skel" style="height:240px"></div></div>`;
     } else if (!S.account) {
@@ -2755,6 +2775,10 @@
     const keep = ae && ae.id && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA") ? { id: ae.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
     const open = [...document.querySelectorAll("details.faq[open] summary")].map((x) => x.textContent);
     const colScroll = {}; document.querySelectorAll(".col-body").forEach((b) => (colScroll[b.id] = b.scrollTop));
+    const fieldKey = (el) => el.id || (el.form && el.form.dataset.adf ? "adf:" + el.form.dataset.adf + ":" + el.name : "");
+    const typed = new Map();
+    document.querySelectorAll("#app input, #app textarea, #app select").forEach((el) => { const k = fieldKey(el); if (!k || el.type === "file") return; const def = el.tagName === "SELECT" ? [...el.options].find((o) => o.defaultSelected)?.value ?? "" : el.defaultValue; if (el.value !== def) typed.set(k, [el.value, def]); });
+    const scrolls = [...document.querySelectorAll(".sp-scroll, .ad-rows, .ad-right, .wl-rows")].map((e) => [e.className, e.scrollTop]);
     renderBar(r);
     const pages = { docs: pageDocs, rewards: pageRewards, home: pageHome, markets: pageMarkets, create: pageCreate, portfolio: pagePortfolio, leaders: pageLeaders, deploy: pageDeploy, admin: pageAdmin };
     $("#app").innerHTML = r.name === "market" ? pageMarket(r.id) : pages[r.name]();
@@ -2763,6 +2787,8 @@
       if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(keep.s, keep.e); } catch {} }
     }
     for (const [id, top] of Object.entries(colScroll)) { const b = document.getElementById(id); if (b) b.scrollTop = top; }
+    if (typed.size) document.querySelectorAll("#app input, #app textarea, #app select").forEach((el) => { const k = fieldKey(el), v = k && typed.get(k); if (!v) return; const def = el.tagName === "SELECT" ? [...el.options].find((o) => o.defaultSelected)?.value ?? "" : el.defaultValue; if (def === v[1] && el.value !== v[0]) el.value = v[0]; });
+    scrolls.forEach(([cls, top], i) => { const e = document.querySelectorAll("." + cls.split(" ")[0])[i] || document.querySelector("." + cls.split(" ")[0]); if (e && top) e.scrollTop = top; });
     document.documentElement.classList.toggle("board-mode", r.name === "markets" || r.name === "admin" || (r.name === "portfolio" && S.pfTab === "wallets"));
     if (open.length) document.querySelectorAll("details.faq").forEach((d) => { if (open.includes(d.querySelector("summary").textContent)) d.open = true; });
     Motion.afterRender(r.name);
@@ -2773,8 +2799,13 @@
   // cross-fade between two states of the page (Chrome / Edge); plain swap elsewhere
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   function smooth(fn) {
-    if (!document.startViewTransition || reducedMotion || document.hidden) return fn();
-    try { document.startViewTransition(fn); } catch { fn(); }
+    if (!document.startViewTransition || reducedMotion || document.hidden || smooth.busy) return fn();
+    try {
+      smooth.busy = true;
+      const vt = document.startViewTransition(fn);
+      const done = () => { smooth.busy = false; };
+      vt.finished.then(done, done); vt.ready.catch(() => {}); vt.updateCallbackDone.catch(() => {});
+    } catch { smooth.busy = false; fn(); }
   }
   async function onRoute() {
     const r = route(), key = JSON.stringify(r);
@@ -2866,7 +2897,7 @@
         );
         const tx = await sendTx(signer, req);
         toast(t("sent"), txUrl(tx.hash));
-        const rc = await tx.wait();
+        const rc = await waitTx(tx);
         d.address = rc.contractAddress; d.seeded = list.length;
         LS.set("grillzv.contract." + CHAIN_ID, d.address);
       } catch (e) { console.error(e); d.err = errText(e); }
@@ -2884,7 +2915,7 @@
         const req = await new ethers.ContractFactory(HUB_ABI, HUB_BYTECODE, signer).getDeployTransaction(ADDRESS);
         const tx = await sendTx(signer, req);
         toast(t("sent"), txUrl(tx.hash));
-        const rc = await tx.wait();
+        const rc = await waitTx(tx);
         if (!rc || !rc.contractAddress || rc.status === 0) throw new Error("The deployment transaction failed on-chain.");
         d.address = rc.contractAddress;
         LS.set("callit.hub." + CHAIN_ID, d.address);
@@ -2892,6 +2923,7 @@
       d.busy = false; render();
     },
     tour() { Tour.start(); },
+    async retry() { S.accErr = S.hubErr = SP.err = S.rwErr = false; SP.at = 0; S.rwAt = 0; AD.at = 0; render(); await refresh(); },
     pfpedit() { S.ui.menu = false; pickPfp(); },
     async avdeploy() {
       AD.busy = "av"; render();
@@ -2899,14 +2931,14 @@
         const signer = await Wallet.signer();
         const tx = await sendTx(signer, await new ethers.ContractFactory(AV_ABI, AV_BYTECODE, signer).getDeployTransaction());
         toast(t("sent"), txUrl(tx.hash));
-        const rc = await tx.wait();
+        const rc = await waitTx(tx);
         if (!rc || !rc.contractAddress || rc.status === 0) throw new Error("The deployment transaction failed on-chain.");
         AD.avNew = rc.contractAddress; LS.set("enrorax.avatars." + CHAIN_ID, rc.contractAddress);
       } finally { AD.busy = ""; render(); }
     },
     async adrmpfp() {
       if (!AD.sel) return;
-      await act("pfp", async () => { if (Site.on()) return Site.post("admin", "Quorum admin action", { target: AD.sel, rmPfp: true }); const signer = await Wallet.signer(), c = new ethers.Contract(AVATARS, AV_ABI, signer); const tx = await sendTx(signer, await c.adminRemove.populateTransaction(AD.sel)); await tx.wait(); return { hash: tx.hash }; }, "Picture removed");
+      await act("pfp", async () => { if (Site.on()) return Site.post("admin", "Quorum admin action", { target: AD.sel, rmPfp: true }); const signer = await Wallet.signer(), c = new ethers.Contract(AVATARS, AV_ABI, signer); const tx = await sendTx(signer, await c.adminRemove.populateTransaction(AD.sel)); await waitTx(tx); return { hash: tx.hash }; }, "Picture removed");
       PFP.delete(AD.sel.toLowerCase()); render();
     },
     async pftab(el) { S.pfTab = el.dataset.v; LS.set("callit.pftab", S.pfTab); if (route().name !== "portfolio") { location.hash = "#/portfolio"; return; } smooth(render); try { await loadRouteData(false); } catch (e) { console.error(e); } if (route().name === "portfolio") render(); },
@@ -3034,7 +3066,7 @@
           const signer = await Wallet.signer();
           const tx = await sendTx(signer, await new ethers.ContractFactory(V_ABI, V_BYTECODE, signer).getDeployTransaction(HUB, perPoint));
           toast(t("sent"), txUrl(tx.hash));
-          const rc = await tx.wait();
+          const rc = await waitTx(tx);
           if (!rc || !rc.contractAddress || rc.status === 0) throw new Error("The deployment transaction failed on-chain.");
           AD.vNew = rc.contractAddress; LS.set("quorum.vault." + CHAIN_ID, rc.contractAddress);
         } finally { AD.busy = ""; render(); }
