@@ -10,7 +10,7 @@ window.GRILLZV_CONFIG = {
   //  Example:  ca: "0x1234…abcd",
   //  Leave it empty ("") and the site shows "CA soon".
   // ═══════════════════════════════════════════════════════════════════
-  ca: "0xc2ba43dd1e19ad0942ae0ca468495b639382eead",
+  ca: "",
 
 
   // Network the site uses: 46630 = Robinhood Chain Testnet, 4663 = Robinhood Chain (mainnet)
