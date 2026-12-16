@@ -499,7 +499,7 @@ function relations_() {
   for (const m of exchangeMatches()) R.push({ cat: 'probable', a: m.dep.from, b: m.wd.to, title: `Correspondance possible via ${m.ex}`,
     text: `${short(m.dep.from)} a déposé ${fmt(m.dep.amount)} SOL sur ${m.ex}, puis ${short(m.wd.to)} a retiré ${fmt(m.wd.amount)} SOL du même exchange ${m.gap}. Montants et horaires proches : c'est une hypothèse, pas une preuve que ce sont les mêmes fonds.`, sigs: [m.dep.sig, m.wd.sig] });
   for (const p of lookalikes()) R.push({ cat: 'hypothesis', a: p.fake, b: p.real, title: 'Adresse imitée (empoisonnement probable)',
-    text: `${p.fake} ressemble à ${p.real} (4 premiers et 4 derniers caractères identiques) et n'a envoyé que des montants infimes. C'est le schéma classique de l'empoisonnement d'adresse ; ce n'est pas une relation financière.`, sigs: [p.sig] });
+    text: `${p.fake} ressemble à ${p.real} (mêmes 4 premiers caractères et même fin) et n'a envoyé que des montants infimes. C'est le schéma classique de l'empoisonnement d'adresse ; ce n'est pas une relation financière.`, sigs: [p.sig] });
   // bridges
   for (const t of S.txIndex.values()) if (t.type === 'Bridge' || t.programs.some((p) => /Wormhole|deBridge/.test(p.name))) {
     R.push({ cat: 'unknown', a: t.feePayer, b: '', title: 'Passage par un bridge', text: `Transaction via ${t.programs.filter((p) => /Wormhole|deBridge/.test(p.name)).map((p) => p.name).join(', ')}. Les fonds quittent Solana : la transaction d'arrivée sur l'autre réseau n'est pas reliée automatiquement.`, sigs: [t.signature], time: t.time });
@@ -554,9 +554,13 @@ function lookalikes() {
     }
   }
   const out = [];
-  const sig = (a) => a.slice(0, 4) + a.slice(-4);
-  const bySig = new Map(); for (const r of real) bySig.set(sig(r), r);
-  for (const [d, s] of dust) { const r = bySig.get(sig(d)); if (r && r !== d) out.push({ fake: d, real: r, sig: s }); }
+  // same first 4 characters and at least the same last 2: a chance coincidence is about 1 in 37 billion
+  const byPre = new Map(); for (const r of real) { const k = r.slice(0, 4); if (!byPre.has(k)) byPre.set(k, []); byPre.get(k).push(r); }
+  for (const [d, s] of dust) {
+    if (real.has(d)) continue;
+    const r = (byPre.get(d.slice(0, 4)) || []).find((x) => x !== d && x.slice(-2) === d.slice(-2));
+    if (r) out.push({ fake: d, real: r, sig: s });
+  }
   S._LAk = S.txIndex.size; S._LA = out;
   return out;
 }
@@ -603,7 +607,7 @@ function risks() {
       if (sells.length) R.push({ lvl: 'mid', text: `Le signataire de la création a vendu ce token dans ${sells.length} transaction${sells.length > 1 ? 's' : ''} parmi celles analysées.` });
     }
   }
-  for (const p of lookalikes()) R.push({ lvl: 'mid', text: `${p.fake.slice(0, 6)}…${p.fake.slice(-6)} imite ${p.real.slice(0, 6)}…${p.real.slice(-6)} (mêmes premiers et derniers caractères) et n'a envoyé que de la poussière : probable empoisonnement d'adresse. Ne copiez jamais une adresse depuis l'historique.` });
+  for (const p of lookalikes()) R.push({ lvl: 'mid', text: `${p.fake.slice(0, 6)}…${p.fake.slice(-6)} imite ${p.real.slice(0, 6)}…${p.real.slice(-6)} (mêmes premiers caractères et même fin) et n'a envoyé que de la poussière : probable empoisonnement d'adresse. Ne copiez jamais une adresse depuis l'historique.` });
   const creators = new Map();
   for (const r of S.related.values()) creators.set(r.creator, (creators.get(r.creator) || 0) + 1);
   for (const [c, n] of creators) R.push({ lvl: n >= 3 ? 'high' : 'mid', text: `${short(c)} a initialisé ${n} autre${n > 1 ? 's' : ''} token${n > 1 ? 's' : ''} dans les transactions analysées.` });
