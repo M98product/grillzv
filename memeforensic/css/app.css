@@ -257,3 +257,4 @@ body.has-inv .recent{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:2s!important}}
 
 .box .tbl td{white-space:normal;word-break:break-word}
+.lim-b{margin-bottom:12px;padding:12px 14px}.lim-b p{font-size:13px}

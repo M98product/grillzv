@@ -119,14 +119,14 @@ async function fetchHistory(addr, max, run, st) {
     const d = await api('history', { address: addr, before: cursor, limit: Math.min(50, max - got) });
     alive(run);
     L = addTxs(addr, d.items);
-    L.cursor = d.cursor; L.done = d.done; cursor = d.cursor;
+    L.cursor = d.cursor; L.done = d.done && !d.limitedFrom; L.limitedFrom = d.limitedFrom || null; cursor = d.cursor;
     got = L.items.length; errors += d.errors.length;
-    W(addr).scanned = got; W(addr).histDone = d.done;
+    W(addr).scanned = got; W(addr).histDone = d.done && !d.limitedFrom; W(addr).histLimited = d.done && d.limitedFrom ? d.limitedFrom : null;
     if (st) st.update(`${got} transaction${got > 1 ? 's' : ''} récupérée${got > 1 ? 's' : ''}${errors ? ` · ${errors} illisible${errors > 1 ? 's' : ''}` : ''}`);
     render();
     if (d.done || !d.cursor) break;
   }
-  return { got, errors, done: L ? L.done : true };
+  return { got, errors, done: L ? L.done : true, limited: L ? L.limitedFrom : null };
 }
 
 // First transactions of an address: walks back to the start (bounded), parses the oldest ones.
@@ -141,8 +141,10 @@ async function findOrigin(addr, maxPages, run, st, parseCount = 12) {
     if (st) st.update(`${fmt(scanned)} signatures parcourues${res.reachedStart ? ' · début atteint' : '…'}`);
     if (res.reachedStart || !res.cursor || res.scanned === 0) break;
   }
-  const out = { reached: !!(res && res.reachedStart), scanned, oldest: res && res.oldest, first: [] };
-  if (out.reached && res.oldestPage.length) {
+  const limited = res && res.reachedStart && res.limitedFrom ? res.limitedFrom : null;
+  // reached = we really saw the start; with a short-history provider we only saw the start of its storage
+  const out = { reached: !!(res && res.reachedStart) && !limited, providerEdge: !!limited, limitedFrom: limited, scanned, oldest: res && res.oldest, first: [] };
+  if (res && res.reachedStart && res.oldestPage.length) {
     const sigs = res.oldestPage.slice(0, parseCount).map((s) => s.signature);
     const p = await api('parse', { sigs: sigs.join(','), focus: addr });
     alive(run);
@@ -172,10 +174,12 @@ async function analyzeWallet(addr, { tx, origin, run, label }) {
     const so = step(`${label} : première transaction et premier financement`);
     try {
       const o = await findOrigin(addr, origin, run, so, 12);
-      const f = o.reached ? funderFrom(addr, o.first) : null;
+      const f = o.reached || o.providerEdge ? funderFrom(addr, o.first) : null;
       w.origin = { ...o, funder: f };
+      if (f && o.providerEdge) f.partial = true;
       if (f) { role(f.funder, 'Financeur initial'); W(f.funder).fundedFirst = (W(f.funder).fundedFirst || new Set()).add(addr); }
-      if (!o.reached) so.warn(`Début de l'historique non atteint (plus de ${fmt(o.scanned)} transactions). Augmentez la profondeur pour aller plus loin.`);
+      if (o.providerEdge) so.warn(`Le fournisseur ne garde l'historique que depuis le ${fDT(o.limitedFrom.time)}.${f ? ` Plus ancien financement visible : ${fmt(f.amount)} SOL depuis ${short(f.funder)} le ${fDate(f.time)} — ce n'est peut-être pas le premier.` : ''} Une clé Helius donne l'historique complet.`);
+      else if (!o.reached) so.warn(`Début de l'historique non atteint (plus de ${fmt(o.scanned)} transactions). Augmentez la profondeur pour aller plus loin.`);
       else so.done(f ? `Premier financement : ${fmt(f.amount)} SOL depuis ${short(f.funder)} le ${fDate(f.time)}` : `${fmt(o.scanned)} transactions au total · aucun transfert SOL entrant dans les premières transactions`);
     } catch (e) { if (e instanceof Cancelled) throw e; w.origin = { error: e.message }; so.fail(e); }
   }
@@ -184,7 +188,7 @@ async function analyzeWallet(addr, { tx, origin, run, label }) {
     const sh = step(`${label} : historique des transactions`);
     try {
       const r = await fetchHistory(addr, tx, run, sh);
-      sh.done(`${r.got} transaction${r.got > 1 ? 's' : ''} analysée${r.got > 1 ? 's' : ''}${r.done ? ' (historique complet)' : ' (les plus récentes)'}`);
+      sh.done(`${r.got} transaction${r.got > 1 ? 's' : ''} analysée${r.got > 1 ? 's' : ''}${r.done ? ' (historique complet)' : r.limited ? ` (tout ce que le fournisseur garde, depuis le ${fDT(r.limited.time)})` : ' (les plus récentes)'}`);
     } catch (e) { if (e instanceof Cancelled) throw e; sh.fail(e); }
   }
   w.analyzed = true;
@@ -284,8 +288,9 @@ async function runToken(mint, run) {
   try {
     const o = await findOrigin(mint, S.depth.originPages, run, so, 40);
     addTxs(mint, o.first);
-    if (o.reached) {
-      const ct = o.first.find((t) => t.createdMints.some((c) => c.mint === mint)) || o.first[0];
+    const ctFound = o.first.find((t) => t.createdMints.some((c) => c.mint === mint));
+    if (o.reached || ctFound) {
+      const ct = ctFound || o.first[0];
       const cm = ct && ct.createdMints.find((c) => c.mint === mint);
       creator = ct ? ct.feePayer : null;
       S.creation = { status: cm ? 'found' : 'first', sig: ct && ct.signature, time: ct && ct.time, feePayer: ct && ct.feePayer, signers: ct ? ct.signers : [], launchpad: ct && ct.launchpad,
@@ -307,9 +312,9 @@ async function runToken(mint, run) {
       for (const e of S.early) if (!isProgramish(e.owner)) role(e.owner, 'Premier acheteur');
       so.done(cm ? `Créé le ${fDT(ct.time)} · signataire ${short(creator)}${ct.launchpad ? ` · via ${ct.launchpad}` : ''}` : `Première transaction trouvée (${fDT(ct.time)}), sans instruction de création lisible`);
     } else {
-      S.creation = { status: 'notReached', scanned: o.scanned };
+      S.creation = { status: 'notReached', scanned: o.scanned, limitedFrom: o.limitedFrom };
       if (S.token.jupDev) { creator = S.token.jupDev; role(creator, 'Développeur selon Jupiter (non vérifié)'); }
-      so.warn(`Création non atteinte après ${fmt(o.scanned)} transactions.${S.token.jupDev ? ` Jupiter indique ${short(S.token.jupDev)} comme développeur : utilisé comme piste, non vérifié on-chain.` : ''} Passez en profondeur « Approfondie » pour remonter plus loin.`);
+      so.warn(`${o.providerEdge ? `Création non visible : le fournisseur ne garde l'historique que depuis le ${fDT(o.limitedFrom.time)} et ce token est plus ancien. Une clé Helius donne l'historique complet.` : `Création non atteinte après ${fmt(o.scanned)} transactions.`}${S.token.jupDev ? ` Jupiter indique ${short(S.token.jupDev)} comme développeur : utilisé comme piste, non vérifié on-chain.` : ''}${o.providerEdge ? '' : ' Passez en profondeur « Approfondie » pour remonter plus loin.'}`);
     }
   } catch (e) { if (e instanceof Cancelled) throw e; S.creation = { status: 'error', error: e.message }; so.fail(e); }
 
@@ -456,12 +461,12 @@ function relations_() {
     const f = w.origin && w.origin.funder;
     if (!f) continue;
     const l = labelFor(f.funder);
-    R.push({ cat: 'direct', a: f.funder, b: w.addr, title: 'Premier financement',
-      text: `Le premier SOL reçu par ${short(w.addr)} venait de ${l ? l.name : short(f.funder)} : ${fmt(f.amount)} SOL le ${fDT(f.time)}.${l && l.kind === 'exchange' ? ' Retrait depuis un exchange : la blockchain ne permet pas de savoir quel client l\'a demandé.' : ''}`, sigs: [f.sig], time: f.time });
+    R.push({ cat: 'direct', a: f.funder, b: w.addr, title: f.partial ? 'Plus ancien financement visible' : 'Premier financement',
+      text: `${f.partial ? `Historique limité par le fournisseur : le plus ancien SOL visible reçu par ${short(w.addr)} venait de` : `Le premier SOL reçu par ${short(w.addr)} venait de`} ${l ? l.name : short(f.funder)} : ${fmt(f.amount)} SOL le ${fDT(f.time)}.${l && l.kind === 'exchange' ? ' Retrait depuis un exchange : la blockchain ne permet pas de savoir quel client l\'a demandé.' : ''}`, sigs: [f.sig], time: f.time });
   }
   // shared funding
   const byFunder = new Map();
-  for (const w of S.W.values()) { const f = w.origin && w.origin.funder; if (f) { const L = byFunder.get(f.funder) || []; L.push({ w: w.addr, f }); byFunder.set(f.funder, L); } }
+  for (const w of S.W.values()) { const f = w.origin && w.origin.funder; if (f && !f.partial) { const L = byFunder.get(f.funder) || []; L.push({ w: w.addr, f }); byFunder.set(f.funder, L); } }
   for (const [fu, L] of byFunder) {
     if (L.length < 2) continue;
     const l = labelFor(fu);
@@ -695,14 +700,14 @@ function overview() {
   if (S.mode === 'token') {
     cards.push(card('Token identifié', S.token ? `${esc(nm(S.token.name || '?', 22))} ${S.token.symbol ? `<span class="muted">${esc(nm(S.token.symbol, 10))}</span>` : ''}` : S.tokenErr ? '<span class="err-t">Erreur</span>' : '…', S.token ? `Supply ${fmt(S.token.supply)} · ${S.token.holderCount != null ? `${fmt(S.token.holderCount)} holders (${S.token.holderSource})` : 'nombre de holders inconnu'}` : esc(S.tokenErr || '')));
     cards.push(card('Créateur identifié', creator ? addr(creator) : S.creation && S.creation.status === 'notReached' ? '<span class="warn-t">Non atteint</span>' : running() ? '…' : '<span class="muted">Inconnu</span>',
-      creator ? `Signataire de la création · ${fDate(S.creation.time)}${S.creation.launchpad ? ` · ${S.creation.launchpad}` : ''}` : S.creation && S.creation.status === 'notReached' ? `${fmt(S.creation.scanned)} transactions remontées sans atteindre la création` : ''));
+      creator ? `Signataire de la création · ${fDate(S.creation.time)}${S.creation.launchpad ? ` · ${S.creation.launchpad}` : ''}` : S.creation && S.creation.status === 'notReached' ? (S.creation.limitedFrom ? `Token plus ancien que l'historique du fournisseur (depuis le ${fDate(S.creation.limitedFrom.time)})` : `${fmt(S.creation.scanned)} transactions remontées sans atteindre la création`) : ''));
   } else {
     const w = S.W.get(S.target);
     cards.push(card(S.mode === 'exchange' ? 'Exchange' : 'Wallet', w && w.info ? `${fmt(w.info.balance)} SOL` : '…', w && w.info ? `${w.info.holdingsCount} token${w.info.holdingsCount > 1 ? 's' : ''} détenu${w.info.holdingsCount > 1 ? 's' : ''}` : ''));
     const f = w && w.origin && w.origin.funder;
     const o = w && w.origin;
-    cards.push(card('Premier financement', f ? addr(f.funder) : o && o.reached === false ? '<span class="warn-t">Non atteint</span>' : running() ? '…' : '<span class="muted">Inconnu</span>',
-      f ? `${fmt(f.amount)} SOL · ${fDate(f.time)}` : o && o.reached === false ? `Plus de ${fmt(o.scanned)} transactions : augmentez la profondeur` : o && o.reached ? 'Aucun envoi de SOL significatif (> 0,001) dans les premières transactions' : o && o.error ? esc(o.error) : ''));
+    cards.push(card(f && f.partial ? 'Plus ancien financement visible' : 'Premier financement', f ? addr(f.funder) : o && o.reached === false ? '<span class="warn-t">Non atteint</span>' : running() ? '…' : '<span class="muted">Inconnu</span>',
+      f ? `${fmt(f.amount)} SOL · ${fDate(f.time)}${f.partial ? ' · historique limité' : ''}` : o && o.providerEdge ? `Historique du fournisseur limité (depuis le ${fDate(o.limitedFrom.time)})` : o && o.reached === false ? `Plus de ${fmt(o.scanned)} transactions : augmentez la profondeur` : o && o.reached ? 'Aucun envoi de SOL significatif (> 0,001) dans les premières transactions' : o && o.error ? esc(o.error) : ''));
   }
   cards.push(card('Wallets associés', String(walletRows().length), `${keyW.length} analysé${keyW.length > 1 ? 's' : ''} en détail`, 'wallets'));
   cards.push(card('Transactions analysées', fmt(S.txIndex.size), 'lues et décodées depuis la blockchain', 'transactions'));
@@ -711,7 +716,9 @@ function overview() {
 
   const R = risks();
   const T = S.token;
-  return `<div class="cards">${cards.join('')}</div>
+  const st = window.__mfStatus;
+  const lim = st && st.onlyPublic ? `<div class="alert warn lim-b"><b>Mode gratuit : historique limité</b><p>Le RPC public utilisé ne garde que les transactions depuis le ${st.historyFrom ? fDT(st.historyFrom) : 'dernier jour ou deux'}, et ne donne pas la liste des holders. Les résultats ci-dessous sont réels mais incomplets pour les adresses plus anciennes. L'administrateur du site peut lever cette limite avec une clé Helius gratuite.</p></div>` : '';
+  return `${lim}<div class="cards">${cards.join('')}</div>
   <div class="two">
     <section class="box"><h3>Principaux constats</h3>${R.length ? `<ul class="risks">${R.map((r) => `<li class="r-${r.lvl}">${esc(r.text)}</li>`).join('')}</ul>` : `<p class="muted">${running() ? 'En attente des données…' : 'Aucun constat particulier dans les données analysées.'}</p>`}
       <p class="muted small">Faits tirés des transactions lues. Ce ne sont pas des accusations : un constat se vérifie avec les preuves (onglet Evidence).</p></section>
@@ -758,7 +765,8 @@ function coverage() {
   const st = window.__mfStatus;
   if (st) items.push(`Sources : ${esc(st.providers.join(', '))}${st.onlyPublic ? ' (RPC public : historique limité, vitesse réduite)' : ''}. Métadonnées : ${st.helius ? 'Helius DAS, ' : ''}Jupiter.`);
   items.push(`Profondeur : ${esc(S.depth.name)}.`);
-  for (const w of S.W.values()) if (w.analyzed) items.push(`${short(w.addr)} : ${w.scanned} transaction${w.scanned > 1 ? 's' : ''} lue${w.scanned > 1 ? 's' : ''}${w.histDone ? ' (historique complet)' : ' (les plus récentes seulement)'}.`);
+  if (st && st.historyFrom) items.push(`<b>Historique limité :</b> le fournisseur actuel ne garde que les transactions depuis le ${fDT(st.historyFrom)}. Tout ce qui est plus ancien est invisible ici. Une clé Helius (gratuite) lève cette limite.`);
+  for (const w of S.W.values()) if (w.analyzed) items.push(`${short(w.addr)} : ${w.scanned} transaction${w.scanned > 1 ? 's' : ''} lue${w.scanned > 1 ? 's' : ''}${w.histDone ? ' (historique complet)' : w.histLimited ? ' (tout l\'historique gardé par le fournisseur)' : ' (les plus récentes seulement)'}.`);
   return `<details class="box cov"><summary>Couverture et limites de cette analyse</summary><ul>${items.map((i) => `<li>${i}</li>`).join('')}
     <li>Les autres tokens créés ne sont cherchés que dans les transactions lues : un historique incomplet peut en manquer.</li>
     <li>Les libellés d'exchanges sont des libellés publics d'explorateurs ; la liste n'est pas exhaustive.</li></ul></details>`;
@@ -853,7 +861,7 @@ function wallets() {
 function relatedTokens() {
   const R = [...S.related.values()].sort((a, b) => (b.time || 0) - (a.time || 0));
   const scanned = [...S.W.values()].filter((w) => w.analyzed);
-  const intro = `Tokens initialisés dans des transactions signées par les wallets analysés (${scanned.map((w) => `${short(w.addr)} : ${w.scanned} tx${w.histDone ? ', complet' : ''}`).join(' · ') || 'aucun wallet analysé'}).`;
+  const intro = `Tokens initialisés dans des transactions signées par les wallets analysés (${scanned.map((w) => `${short(w.addr)} : ${w.scanned} tx${w.histDone ? ', complet' : w.histLimited ? ', historique limité' : ''}`).join(' · ') || 'aucun wallet analysé'}).${window.__mfStatus && window.__mfStatus.historyFrom ? ` Fournisseur limité aux transactions depuis le ${fDT(window.__mfStatus.historyFrom)} : les tokens plus anciens n'apparaissent pas.` : ''}`;
   if (!R.length) return `${sectionHead('Related Tokens', intro)}${empty(running() ? 'Recherche des autres tokens créés…' : 'Aucun autre token créé dans les transactions analysées. Augmentez la profondeur ou analysez d\'autres wallets pour élargir la recherche.')}`;
   return `${sectionHead('Related Tokens', intro, 'tokens')}
   <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Token</th><th>Mint address</th><th>Créé le</th><th>Initialisateur</th><th>Wallet associé</th><th>Plateforme</th><th>Transaction</th><th></th></tr></thead><tbody>${R.map((r) => {
@@ -934,7 +942,7 @@ function hopRow(h) {
 }
 function traceFunding(F) {
   return `<section class="box"><h3>Origine des fonds ${F.busy ? '<i class="spin"></i>' : ''}</h3><ol class="chain up">${F.hops.map((h) => `<li><div class="hop-a">${addr(h.addr)}</div>${h.funder ? `<div class="hop-e">a été financé par ↓ · <span>${fmt(h.funder.amount)} SOL</span> <span class="muted">${fDT(h.funder.time)}</span> ${sigLink(h.funder.sig, 5)}</div>` : ''}</li>`).join('')}</ol>
-  ${F.stop ? `<p class="stop">${esc(F.stop)}</p>` : ''}</section>`;
+  ${F.stop ? `<p class="stop">${esc(F.stop)}</p>` : ''}${F.note ? `<p class="muted small">${esc(F.note)}</p>` : ''}</section>`;
 }
 function traceOut(O) {
   const node = (n) => `<li>${n.edge ? `<div class="hop-e">${fmt(n.edge.amount)} SOL · <span class="muted">${fDT(n.edge.time)}</span> ${sigLink(n.edge.sig, 5)}</div>` : ''}<div class="hop-a">${addr(n.addr)}${n.stop ? `<em class="stop-i">${esc(n.stop)}</em>` : ''}</div>${n.kids && n.kids.length ? `<ul>${n.kids.map(node).join('')}</ul>` : ''}</li>`;
@@ -960,14 +968,17 @@ async function runFundingTrace(from, depth) {
       if (!w.origin || !w.origin.funder && w.origin.reached !== true) {
         const st = step(`Deep Trace : premier financement de ${short(cur)}`);
         const o = await findOrigin(cur, S.depth.walletOrigin, run, st, 12);
-        w.origin = { ...o, funder: o.reached ? funderFrom(cur, o.first) : null };
-        if (!o.reached) { st.warn(`Début non atteint (${fmt(o.scanned)} transactions)`); T.funding.stop = `Arrêt : l'historique de ${short(cur)} est trop long pour atteindre sa première transaction à cette profondeur.`; break; }
+        w.origin = { ...o, funder: o.reached || o.providerEdge ? funderFrom(cur, o.first) : null };
+        if (w.origin.funder && o.providerEdge) w.origin.funder.partial = true;
+        if (!o.reached && !o.providerEdge) { st.warn(`Début non atteint (${fmt(o.scanned)} transactions)`); T.funding.stop = `Arrêt : l'historique de ${short(cur)} est trop long pour atteindre sa première transaction à cette profondeur.`; break; }
         st.done(w.origin.funder ? `Financé par ${short(w.origin.funder.funder)}` : 'Aucun transfert SOL entrant au début');
       }
       const f = w.origin.funder;
+      if (w.origin.providerEdge && !f) { T.funding.stop = `Arrêt : l'historique gardé par le fournisseur (depuis le ${fDT(w.origin.limitedFrom.time)}) ne montre pas d'où viennent les fonds de ${short(cur)}.`; break; }
       if (!f) { T.funding.stop = `Arrêt : aucun transfert de SOL entrant trouvé dans les premières transactions de ${short(cur)} (financé autrement, par exemple via un token ou un programme).`; break; }
       role(f.funder, 'Financeur (Deep Trace)');
       T.funding.hops[T.funding.hops.length - 1].funder = f;
+      if (f.partial) T.funding.note = 'Historique du fournisseur limité : certains sauts sont « le plus ancien financement visible », pas forcément le premier.';
       if (T.funding.hops.some((h) => h.addr === f.funder)) { T.funding.stop = 'Boucle détectée : cette adresse apparaît déjà dans la chaîne.'; break; }
       T.funding.hops.push({ addr: f.funder });
       cur = f.funder; render();
@@ -1269,7 +1280,7 @@ addEventListener('popstate', () => { const q = new URLSearchParams(location.sear
     window.__mfStatus = st;
     const p = $('#prov'); p.hidden = false;
     p.className = `prov ${st.onlyPublic ? 'lim' : 'ok'}`;
-    p.innerHTML = `<i></i>${st.onlyPublic ? 'RPC public · mode limité' : esc(st.providers[0])}`;
+    p.innerHTML = `<i></i>${st.onlyPublic ? `RPC public · historique depuis le ${st.historyFrom ? fDate(st.historyFrom) : '?'}` : esc(st.providers[0])}`;
     p.title = st.limits || `Sources : ${st.providers.join(', ')}`;
     $('#footProv').textContent = `Sources : ${st.providers.join(', ')} · Jupiter`;
   } catch (e) {
