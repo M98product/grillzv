@@ -322,7 +322,8 @@ async function runToken(mint, run) {
   try { const r = await fetchHistory(mint, 50, run, sh); sh.done(`${r.got} transactions récentes`); } catch (e) { if (e instanceof Cancelled) throw e; sh.fail(e); }
 
   if (creator) {
-    await analyzeWallet(creator, { tx: S.depth.creatorTx, origin: S.depth.walletOrigin, run, label: `Créateur ${short(creator)}` });
+    const who = S.creation && S.creation.feePayer === creator ? 'Créateur' : 'Développeur selon Jupiter';
+    await analyzeWallet(creator, { tx: S.depth.creatorTx, origin: S.depth.walletOrigin, run, label: `${who} ${short(creator)}` });
     const ma = S.token.mintAuthority;
     if (ma && ma !== creator && S.det && W(ma)) role(ma, 'Mint authority actuelle');
   }
