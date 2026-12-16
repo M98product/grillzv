@@ -806,7 +806,7 @@ function transactions() {
 function txDetail(t) {
   if (!t) return empty(running() ? 'Lecture de la transaction…' : 'Transaction introuvable.');
   return `<section class="box"><div class="sec-head"><h3>Transaction ${t.ok ? '<span class="ok-t">réussie</span>' : '<span class="err-t">échouée</span>'}</h3><a class="btn ghost sm" href="${SOLSCAN.tx(t.signature)}" target="_blank" rel="noopener">Ouvrir sur Solscan</a></div>
-  <dl class="kv"><dt>Signature</dt><dd>${sigLink(t.signature, 12)}</dd><dt>Date</dt><dd>${fDT(t.time)}</dd><dt>Slot</dt><dd>${fmt(t.slot)}</dd><dt>Payeur des frais</dt><dd>${addr(t.feePayer)}</dd>
+  <dl class="kv"><dt>Signature</dt><dd>${sigLink(t.signature, 12)}</dd><dt>Date</dt><dd>${fDT(t.time)}</dd><dt>Slot</dt><dd class="mono">${esc(t.slot)}</dd><dt>Payeur des frais</dt><dd>${addr(t.feePayer)}</dd>
   <dt>Signataires</dt><dd>${t.signers.map((s) => addr(s)).join(' ')}</dd><dt>Frais</dt><dd>${fmt(t.fee)} SOL</dd><dt>Programmes</dt><dd>${t.programs.map((p) => esc(p.name)).join(', ') || '—'}${t.unknownPrograms.length ? ` <span class="muted">+ ${t.unknownPrograms.length} non identifié${t.unknownPrograms.length > 1 ? 's' : ''}</span>` : ''}</dd></dl>
   ${t.createdMints.length ? `<p class="note">Cette transaction initialise ${t.createdMints.length} token${t.createdMints.length > 1 ? 's' : ''} : ${t.createdMints.map((c) => addr(c.mint)).join(' ')}</p>` : ''}
   <h4>Mouvements (${t.transfers.length})</h4>${transfersTable(t.transfers)}
