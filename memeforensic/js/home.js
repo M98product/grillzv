@@ -170,3 +170,15 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   }, { threshold: 0.6 });
   els.forEach((e) => io.observe(e));
 })();
+
+// ---------------------------------------------------------------- hero search → the app
+(function heroSearch() {
+  const f = document.querySelector('.hero-search');
+  if (!f) return;
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = f.querySelector('input').value.trim();
+    if (!q) { f.querySelector('input').focus(); return; }
+    location.href = `/app?q=${encodeURIComponent(q)}`;
+  });
+})();
