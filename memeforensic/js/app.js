@@ -39,6 +39,9 @@ async function api(op, params = {}) {
 }
 
 const DUST = 0.001;
+const KNOWN = { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'USDC', Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: 'USDT', So11111111111111111111111111111111111111112: 'wSOL' };
+const STABLE_DUST = 0.01;
+const isDust = (tr) => (tr.asset === 'SOL' && tr.amount <= DUST) || ((tr.asset === 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' || tr.asset === 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB') && tr.amount < STABLE_DUST);
 
 // ---------------------------------------------------------------- settings
 const DEPTH = {
@@ -211,7 +214,10 @@ const isProgramish = (a) => { const k = S.kinds[a]; return !!k && (k.kind === 'p
 const kindText = (a) => { const k = S.kinds[a]; if (!k) return null; return k.kind === 'program-account' ? `compte de programme${k.ownerProgramName ? ` (${k.ownerProgramName})` : ''}` : k.kind === 'program' ? 'programme' : k.kind === 'wallet' ? 'wallet' : k.kind; };
 
 async function enrichTokens(run) {
-  const need = [...S.related.keys()].filter((m) => !S.meta[m]);
+  const seen = new Map();
+  for (const e of edges()) for (const m of Object.keys(e.tokens)) if (!KNOWN[m]) seen.set(m, (seen.get(m) || 0) + 1);
+  const fromEdges = [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([m]) => m).slice(0, 150);
+  const need = [...new Set([...S.related.keys(), ...fromEdges])].filter((m) => !S.meta[m]);
   if (!need.length) return;
   for (let i = 0; i < need.length; i += 100) {
     const d = await api('tokens', { mints: need.slice(i, i + 100).join(',') });
@@ -375,9 +381,8 @@ async function finalizeTokens(run) {
   for (const a of S.W.keys()) collectCreated(a);
   try { await classifyAddrs(walletRows().map((r) => r.addr), run); } catch (e) { if (e instanceof Cancelled) throw e; }
   if (S.mode === 'token') S.related.delete(S.target);
-  if (!S.related.size && S.mode !== 'token') return;
-  const st = step('Noms des tokens créés par les wallets découverts');
-  try { if (S.related.size) await enrichTokens(run); st.done(`${S.related.size} autre${S.related.size > 1 ? 's' : ''} token${S.related.size > 1 ? 's' : ''} créé${S.related.size > 1 ? 's' : ''} trouvé${S.related.size > 1 ? 's' : ''}`); }
+  const st = step('Noms des tokens trouvés dans les transactions');
+  try { await enrichTokens(run); st.done(`${S.related.size} autre${S.related.size > 1 ? 's' : ''} token${S.related.size > 1 ? 's' : ''} créé${S.related.size > 1 ? 's' : ''} trouvé${S.related.size > 1 ? 's' : ''}`); }
   catch (e) { if (e instanceof Cancelled) throw e; st.fail(e); }
 }
 
@@ -397,7 +402,7 @@ function edges() {
     if (!t.ok) continue;
     for (const tr of t.transfers) {
       if (!tr.from || !tr.to || tr.from === tr.to || tr.kind !== 'transfer') continue;
-      if (tr.asset === 'SOL' && tr.amount <= DUST) continue; // dust is spam, not a relation
+      if (isDust(tr)) continue; // dust is spam, not a relation
       const k = `${tr.from}>${tr.to}`;
       let e = E.get(k);
       if (!e) { e = { from: tr.from, to: tr.to, sol: 0, tokens: {}, count: 0, sigs: [], first: Infinity, last: 0 }; E.set(k, e); }
@@ -480,6 +485,8 @@ function relations() {
       if (seen.size > 40) break;
     }
   }
+  for (const f of fanouts()) R.push({ cat: 'shared', a: f.from, b: f.to.map((x) => x.addr).join(','), title: `Même montant envoyé à ${f.to.length} wallets`,
+    text: `${short(f.from)} a envoyé exactement ${fmt(f.amount)} SOL à ${f.to.map((x) => short(x.addr)).join(', ')}. Ces wallets ont donc une source de fonds commune ; cela ne prouve pas qu'ils appartiennent à la même personne.`, sigs: f.to.map((x) => x.sig) });
   // exchange matches: hypotheses only
   for (const m of exchangeMatches()) R.push({ cat: 'probable', a: m.dep.from, b: m.wd.to, title: `Correspondance possible via ${m.ex}`,
     text: `${short(m.dep.from)} a déposé ${fmt(m.dep.amount)} SOL sur ${m.ex}, puis ${short(m.wd.to)} a retiré ${fmt(m.wd.amount)} SOL du même exchange ${m.gap}. Montants et horaires proches : c'est une hypothèse, pas une preuve que ce sont les mêmes fonds.`, sigs: [m.dep.sig, m.wd.sig] });
@@ -534,7 +541,7 @@ function lookalikes() {
       if (!tr.from || !tr.to) continue;
       const touch = keys.has(tr.from) ? tr.to : keys.has(tr.to) ? tr.from : null;
       if (!touch) continue;
-      if (tr.asset === 'SOL' && tr.amount <= DUST) { if (!dust.has(touch)) dust.set(touch, t.signature); }
+      if (isDust(tr)) { if (!dust.has(touch)) dust.set(touch, t.signature); }
       else real.add(touch);
     }
   }
@@ -546,8 +553,28 @@ function lookalikes() {
   return out;
 }
 
+// Same exact SOL amount sent by one analyzed wallet to several different wallets (a fact, often used to prepare buying wallets).
+function fanouts() {
+  const out = [];
+  for (const w of S.W.values()) {
+    if (!w.analyzed) continue;
+    const by = new Map();
+    for (const e of edges()) if (e.from === w.addr && e.sol > 0.05 && !labelKind(e.to) && !isProgramish(e.to)) {
+      for (const sig of e.sigs) {
+        const t = S.txIndex.get(sig); if (!t) continue;
+        for (const tr of t.transfers) if (tr.from === w.addr && tr.to === e.to && tr.asset === 'SOL' && tr.amount > 0.05) {
+          const k = tr.amount.toFixed(4); const g = by.get(k) || new Map(); if (!g.has(tr.to)) g.set(tr.to, { sig, time: t.time }); by.set(k, g);
+        }
+      }
+    }
+    for (const [amt, g] of by) if (g.size >= 3) out.push({ from: w.addr, amount: Number(amt), to: [...g.entries()].map(([a, v]) => ({ addr: a, ...v })) });
+  }
+  return out.sort((a, b) => b.to.length - a.to.length);
+}
+
 function risks() {
   const R = [];
+  for (const f of fanouts()) R.push({ lvl: f.to.length >= 5 ? 'high' : 'mid', text: `${short(f.from)} a envoyé exactement ${fmt(f.amount)} SOL à ${f.to.length} wallets différents. Ce schéma sert souvent à préparer des wallets d'achat ; il montre une source commune, pas qui contrôle ces wallets.` });
   const t = S.token;
   if (t) {
     if (t.mintAuthority) R.push({ lvl: 'high', text: `L'autorité de mint est encore active (${short(t.mintAuthority)}) : de nouveaux tokens peuvent être créés.` });
@@ -579,7 +606,7 @@ function risks() {
   return R;
 }
 
-const tokName = (m) => (m === 'SOL' ? 'SOL' : (S.meta[m] && (S.meta[m].symbol || S.meta[m].name)) || (S.token && m === S.target && (S.token.symbol || S.token.name)) || short(m));
+const tokName = (m) => (m === 'SOL' ? 'SOL' : KNOWN[m] ? KNOWN[m] : (S.meta[m] && (S.meta[m].symbol || S.meta[m].name)) || (S.token && m === S.target && (S.token.symbol || S.token.name)) || short(m));
 
 // ---------------------------------------------------------------- rendering
 function typeLabel(d) {
@@ -733,7 +760,7 @@ function coverage() {
 // ---------------- Transactions
 function txMain(t, focus) {
   const ofToken = t.transfers.filter((x) => x.asset === focus);
-  const mine = ofToken.length ? ofToken : t.transfers.filter((x) => (x.from === focus || x.to === focus) && !(x.asset === 'SOL' && x.amount <= DUST));
+  const mine = ofToken.length ? ofToken : t.transfers.filter((x) => (x.from === focus || x.to === focus) && !isDust(x));
   const pool = mine.length ? mine : t.transfers;
   return pool.slice().sort((a, b) => (b.asset === 'SOL') - (a.asset === 'SOL') || (b.amount || 0) - (a.amount || 0))[0] || null;
 }
@@ -790,6 +817,7 @@ function walletRows() {
     if (!c.in && !c.out) x.roles.add('Échange de tokens direct');
     rows.set(c.addr, x);
   }
+  for (const f of fanouts()) for (const x of f.to) add(x.addr, `Reçu ${fmt(f.amount)} SOL comme ${f.to.length - 1} autres`, [x.sig]);
   for (const r of relations()) if (r.cat === 'indirect') add(r.b, 'Relation indirecte', r.sigs);
   for (const r of relations()) if (r.cat === 'shared') for (const w of r.b.split(',')) add(w, 'Financement commun');
   return [...rows.values()].filter((x) => labelKind(x.addr) !== 'program' && !isProgramish(x.addr));
