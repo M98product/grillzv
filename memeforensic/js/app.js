@@ -998,9 +998,16 @@ async function runOutTrace(from, depth, fan) {
       if (t.ok && tr.from === node.addr && tr.asset === 'SOL' && tr.to && tr.to !== node.addr && tr.amount >= 0.01 && tr.kind === 'transfer') outs.push({ to: tr.to, amount: tr.amount, time: t.time, sig: t.signature });
     }
     outs.sort((a, b) => b.amount - a.amount);
+    try { await classifyAddrs(outs.slice(0, 40).map((o) => o.to), run); } catch (e) { if (e instanceof Cancelled) throw e; }
     const picked = [];
-    for (const o of outs) { if (picked.length >= fan) break; if (picked.some((p) => p.to === o.to)) continue; picked.push(o); }
-    if (!picked.length) { node.stop = 'Aucun envoi de SOL dans les transactions lues'; return; }
+    let skipped = 0;
+    for (const o of outs) {
+      if (picked.length >= fan) break;
+      if (picked.some((p) => p.to === o.to)) continue;
+      if (isProgramish(o.to)) { skipped++; continue; } // pools / bonding curves: the money is traded, not sent to a person
+      picked.push(o);
+    }
+    if (!picked.length) { node.stop = skipped ? 'Seulement des envois vers des pools ou programmes (achats / ventes)' : 'Aucun envoi de SOL vers un wallet dans les transactions lues'; return; }
     for (const o of picked) {
       const kid = { addr: o.to, edge: o, kids: [] };
       node.kids.push(kid); count++;
@@ -1010,7 +1017,7 @@ async function runOutTrace(from, depth, fan) {
       await expand(kid, level + 1);
     }
   }
-  try { await expand(root, 0); T.out.note = `Basé sur les 50 dernières transactions de chaque adresse ; seuls les envois ≥ 0,01 SOL sont suivis. ${count} adresse${count > 1 ? 's' : ''} explorée${count > 1 ? 's' : ''}.`; }
+  try { await expand(root, 0); T.out.note = `Basé sur les 50 dernières transactions de chaque adresse ; seuls les envois ≥ 0,01 SOL vers des wallets sont suivis (les pools et bonding curves, qui correspondent à des achats, sont ignorés). ${count} adresse${count > 1 ? 's' : ''} explorée${count > 1 ? 's' : ''}.`; }
   catch (e) { if (!(e instanceof Cancelled)) T.out.note = `Erreur : ${e.message}`; }
   T.out.busy = false; T.busy = false; render();
 }
