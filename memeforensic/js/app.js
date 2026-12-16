@@ -467,15 +467,16 @@ function relations() {
     }
   }
   // indirect: wallet that received funds from an address connected to the target
-  if (S.target && S.mode !== 'signature') {
-    const direct = new Set(); for (const e of E) { if (e.from === S.target) direct.add(e.to); if (e.to === S.target) direct.add(e.from); }
+  const C = S.mode === 'token' ? (S.creation && S.creation.feePayer) : S.target;
+  if (C && S.mode !== 'signature') {
+    const direct = new Set(); for (const e of E) { if (e.from === C) direct.add(e.to); if (e.to === C) direct.add(e.from); }
     const seen = new Set();
     for (const e of E) {
-      if (!direct.has(e.from) || e.to === S.target || direct.has(e.to) || seen.has(e.to) || labelKind(e.from) || labelKind(e.to)) continue;
+      if (!direct.has(e.from) || e.to === C || direct.has(e.to) || seen.has(e.to) || labelKind(e.from) || labelKind(e.to)) continue;
       seen.add(e.to);
-      const link = E.find((x) => (x.from === S.target && x.to === e.from) || (x.to === S.target && x.from === e.from));
-      R.push({ cat: 'indirect', a: S.target, b: e.to, via: e.from, title: 'Relation indirecte',
-        text: `${short(e.to)} a reçu des fonds de ${short(e.from)}, une adresse elle-même en lien direct avec l'adresse analysée.`, sigs: [...(link ? link.sigs.slice(0, 2) : []), ...e.sigs.slice(0, 2)], time: e.last });
+      const link = E.find((x) => (x.from === C && x.to === e.from) || (x.to === C && x.from === e.from));
+      R.push({ cat: 'indirect', a: C, b: e.to, via: e.from, title: 'Relation indirecte',
+        text: `${short(e.to)} a reçu des fonds de ${short(e.from)}, une adresse elle-même en lien direct avec l'adresse analysée${C !== S.target ? ' (le créateur du token)' : ''}.`, sigs: [...(link ? link.sigs.slice(0, 2) : []), ...e.sigs.slice(0, 2)], time: e.last });
       if (seen.size > 40) break;
     }
   }
@@ -779,11 +780,13 @@ function walletRows() {
   const rows = new Map();
   const add = (a, r, ev) => { if (!a || a === S.target) return; const x = rows.get(a) || { addr: a, roles: new Set(), sigs: [], in: 0, out: 0 }; if (r) x.roles.add(r); if (ev) x.sigs.push(...ev); rows.set(a, x); };
   for (const w of S.W.values()) for (const r of w.roles) add(w.addr, r);
-  if (S.target && S.mode !== 'signature' && S.mode !== 'token') for (const c of counterparties(S.target)) {
+  const CC = S.mode === 'token' ? (S.creation && S.creation.feePayer) : S.target;
+  if (CC && S.mode !== 'signature') for (const c of counterparties(CC)) {
     const x = rows.get(c.addr) || { addr: c.addr, roles: new Set(), sigs: [], in: 0, out: 0 };
     x.in = c.in; x.out = c.out; x.sigs.push(...c.sigs);
-    if (c.in > 0) x.roles.add('A envoyé des fonds à l\'adresse');
-    if (c.out > 0) x.roles.add('A reçu des fonds de l\'adresse');
+    const who = CC === S.target ? 'l\'adresse' : 'le créateur';
+    if (c.in > 0) x.roles.add(`A envoyé des fonds à ${who}`);
+    if (c.out > 0) x.roles.add(`A reçu des fonds ${CC === S.target ? 'de l\'adresse' : 'du créateur'}`);
     if (!c.in && !c.out) x.roles.add('Échange de tokens direct');
     rows.set(c.addr, x);
   }
@@ -804,7 +807,7 @@ function wallets() {
   if (!rows.length) return empty(running() ? 'Recherche des wallets associés…' : 'Aucun wallet associé trouvé dans les transactions analysées.');
   rows.sort((a, b) => (isKey(b.addr) - isKey(a.addr)) || (b.in + b.out) - (a.in + a.out) || b.roles.size - a.roles.size);
   return `${sectionHead('Wallets', 'Adresses découvertes et la raison de leur présence. Un lien financier ne signifie pas que deux wallets appartiennent à la même personne.', 'wallets')}
-  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Adresse</th><th>Pourquoi elle apparaît</th><th class="r">Reçu de l'adresse</th><th class="r">Envoyé à l'adresse</th><th class="r">Preuves</th><th>Analyse</th></tr></thead><tbody>${rows.slice(0, 300).map((r) => {
+  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Adresse</th><th>Pourquoi elle apparaît</th><th class="r">${S.mode === 'token' ? 'Reçu du créateur' : 'Reçu de l\'adresse'}</th><th class="r">${S.mode === 'token' ? 'Envoyé au créateur' : 'Envoyé à l\'adresse'}</th><th class="r">Preuves</th><th>Analyse</th></tr></thead><tbody>${rows.slice(0, 300).map((r) => {
     const w = S.W.get(r.addr);
     return `<tr><td>${addr(r.addr)}</td><td>${[...r.roles].map((x) => `<span class="pill" title="${esc(ROLE_HELP[x] || '')}">${esc(x)}</span>`).join(' ')}</td><td class="r">${r.out ? `${fmt(r.out)} SOL` : '—'}</td><td class="r">${r.in ? `${fmt(r.in)} SOL` : '—'}</td>
     <td class="r">${r.sigs.length ? `${new Set(r.sigs).size} tx` : '—'}</td><td>${w && w.analyzed ? `<span class="ok-t small">analysé · ${w.scanned} tx</span>` : `<button class="link small" data-expand="${r.addr}">Analyser ce wallet</button>`}</td></tr>`;
