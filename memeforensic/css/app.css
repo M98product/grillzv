@@ -255,3 +255,5 @@ body.has-inv .recent{display:none}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:16px 24px;border-top:1px solid var(--line);color:var(--t3);font-size:12px}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:2s!important}}
+
+.box .tbl td{white-space:normal;word-break:break-word}

@@ -4,6 +4,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nm = (x, n = 28) => { const t = String(x ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 const short = (a, n = 4) => (a ? `${a.slice(0, n)}…${a.slice(-n)}` : '—');
 const SOLSCAN = { tx: (s) => `https://solscan.io/tx/${s}`, account: (a) => `https://solscan.io/account/${a}`, token: (a) => `https://solscan.io/token/${a}` };
 const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
@@ -610,7 +611,7 @@ function risks() {
   return R;
 }
 
-const tokName = (m) => (m === 'SOL' ? 'SOL' : KNOWN[m] ? KNOWN[m] : (S.meta[m] && (S.meta[m].symbol || S.meta[m].name)) || (S.token && m === S.target && (S.token.symbol || S.token.name)) || short(m));
+const tokName = (m) => (m === 'SOL' ? 'SOL' : KNOWN[m] ? KNOWN[m] : (S.meta[m] && nm(S.meta[m].symbol || S.meta[m].name, 16)) || (S.token && m === S.target && (S.token.symbol || S.token.name)) || short(m));
 
 // ---------------------------------------------------------------- rendering
 function typeLabel(d) {
@@ -657,7 +658,7 @@ function render() {
 function renderHead() {
   const d = S.det;
   let title = esc(short(S.q, 8)), sub = '';
-  if (S.token) { title = `${esc(S.token.name || 'Token sans nom')}${S.token.symbol ? ` <span class="muted">${esc(S.token.symbol)}</span>` : ''}`; sub = 'Token Solana'; }
+  if (S.token) { title = `${esc(nm(S.token.name || 'Token sans nom', 40))}${S.token.symbol ? ` <span class="muted">${esc(nm(S.token.symbol, 14))}</span>` : ''}`; sub = 'Token Solana'; }
   else if (d && d.type === 'exchange') { title = esc(d.label.name); sub = `Exchange · ${esc(d.label.role)}`; }
   else if (d) sub = esc(typeLabel(d));
   const watchable = S.target && S.mode !== 'signature';
@@ -692,14 +693,16 @@ function overview() {
   const ex = new Set(exchangeFlows().map((f) => f.ex));
   const cards = [];
   if (S.mode === 'token') {
-    cards.push(card('Token identifié', S.token ? `${esc(S.token.name || '?')} ${S.token.symbol ? `<span class="muted">${esc(S.token.symbol)}</span>` : ''}` : S.tokenErr ? '<span class="err-t">Erreur</span>' : '…', S.token ? `Supply ${fmt(S.token.supply)} · ${S.token.holderCount != null ? `${fmt(S.token.holderCount)} holders (${S.token.holderSource})` : 'nombre de holders inconnu'}` : esc(S.tokenErr || '')));
+    cards.push(card('Token identifié', S.token ? `${esc(nm(S.token.name || '?', 22))} ${S.token.symbol ? `<span class="muted">${esc(nm(S.token.symbol, 10))}</span>` : ''}` : S.tokenErr ? '<span class="err-t">Erreur</span>' : '…', S.token ? `Supply ${fmt(S.token.supply)} · ${S.token.holderCount != null ? `${fmt(S.token.holderCount)} holders (${S.token.holderSource})` : 'nombre de holders inconnu'}` : esc(S.tokenErr || '')));
     cards.push(card('Créateur identifié', creator ? addr(creator) : S.creation && S.creation.status === 'notReached' ? '<span class="warn-t">Non atteint</span>' : running() ? '…' : '<span class="muted">Inconnu</span>',
       creator ? `Signataire de la création · ${fDate(S.creation.time)}${S.creation.launchpad ? ` · ${S.creation.launchpad}` : ''}` : S.creation && S.creation.status === 'notReached' ? `${fmt(S.creation.scanned)} transactions remontées sans atteindre la création` : ''));
   } else {
     const w = S.W.get(S.target);
     cards.push(card(S.mode === 'exchange' ? 'Exchange' : 'Wallet', w && w.info ? `${fmt(w.info.balance)} SOL` : '…', w && w.info ? `${w.info.holdingsCount} token${w.info.holdingsCount > 1 ? 's' : ''} détenu${w.info.holdingsCount > 1 ? 's' : ''}` : ''));
     const f = w && w.origin && w.origin.funder;
-    cards.push(card('Premier financement', f ? addr(f.funder) : w && w.origin && w.origin.reached === false ? '<span class="warn-t">Non atteint</span>' : running() ? '…' : '<span class="muted">Inconnu</span>', f ? `${fmt(f.amount)} SOL · ${fDate(f.time)}` : ''));
+    const o = w && w.origin;
+    cards.push(card('Premier financement', f ? addr(f.funder) : o && o.reached === false ? '<span class="warn-t">Non atteint</span>' : running() ? '…' : '<span class="muted">Inconnu</span>',
+      f ? `${fmt(f.amount)} SOL · ${fDate(f.time)}` : o && o.reached === false ? `Plus de ${fmt(o.scanned)} transactions : augmentez la profondeur` : o && o.reached ? 'Aucun envoi de SOL significatif (> 0,001) dans les premières transactions' : o && o.error ? esc(o.error) : ''));
   }
   cards.push(card('Wallets associés', String(walletRows().length), `${keyW.length} analysé${keyW.length > 1 ? 's' : ''} en détail`, 'wallets'));
   cards.push(card('Transactions analysées', fmt(S.txIndex.size), 'lues et décodées depuis la blockchain', 'transactions'));
@@ -747,7 +750,7 @@ function walletBox() {
   const w = S.W.get(S.target);
   if (!w || !w.info) return `<section class="box"><h3>Tokens détenus</h3><p class="muted">${w && w.infoErr ? esc(w.infoErr) : 'Chargement…'}</p></section>`;
   const H = w.info.holdings.slice(0, 15);
-  return `<section class="box"><h3>Tokens détenus <span class="muted">${w.info.holdingsCount}</span></h3>${H.length ? `<table class="tbl"><tbody>${H.map((h) => `<tr><td>${esc(h.symbol || h.name || '')} ${addr(h.mint)}</td><td class="r">${fmt(h.amount)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Aucun token détenu.</p>'}
+  return `<section class="box"><h3>Tokens détenus <span class="muted">${w.info.holdingsCount}</span></h3>${H.length ? `<table class="tbl"><tbody>${H.map((h) => `<tr><td><span title="${esc(h.name || '')}">${esc(nm(h.symbol || h.name || '', 22))}</span> ${addr(h.mint)}</td><td class="r">${fmt(h.amount)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Aucun token détenu.</p>'}
   ${w.origin && w.origin.reached ? `<p class="muted small">Première transaction : ${fDT(w.origin.oldest && w.origin.oldest.time)} · ${fmt(w.origin.scanned)} transactions au total.</p>` : ''}</section>`;
 }
 function coverage() {
@@ -855,7 +858,7 @@ function relatedTokens() {
   return `${sectionHead('Related Tokens', intro, 'tokens')}
   <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Token</th><th>Mint address</th><th>Créé le</th><th>Initialisateur</th><th>Wallet associé</th><th>Plateforme</th><th>Transaction</th><th></th></tr></thead><tbody>${R.map((r) => {
     const m = S.meta[r.mint] || {};
-    return `<tr><td><b>${m.name ? esc(m.name) : '<span class="muted">Nom inconnu</span>'}</b> <span class="muted">${esc(m.symbol || '')}</span></td><td>${addr(r.mint, { inv: false })}</td><td>${fDT(r.time)}</td><td>${addr(r.feePayer)}</td><td>${addr(r.creator)}</td><td class="muted">${esc(r.launchpad || '—')}</td><td>${sigLink(r.sig)}</td>
+    return `<tr><td><b title="${esc(m.name || '')}">${m.name ? esc(nm(m.name)) : '<span class="muted">Nom inconnu</span>'}</b> <span class="muted">${esc(nm(m.symbol || '', 12))}</span></td><td>${addr(r.mint, { inv: false })}</td><td>${fDT(r.time)}</td><td>${addr(r.feePayer)}</td><td>${addr(r.creator)}</td><td class="muted">${esc(r.launchpad || '—')}</td><td>${sigLink(r.sig)}</td>
     <td><button class="btn ghost sm" data-inv="${r.mint}">Investiguer</button></td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
