@@ -188,6 +188,7 @@ body.has-inv .recent{display:none}
 .graph .n.k circle{fill:var(--text);stroke:var(--text)}
 .graph .n.c circle{fill:var(--or);stroke:var(--or)}
 .graph .n.x circle{fill:var(--ex);stroke:var(--ex)}
+.graph .n.p circle{fill:transparent;stroke:var(--t3);stroke-dasharray:2 2}
 .graph .n:hover circle{stroke:var(--or);stroke-width:3}
 .graph text{fill:var(--t2);font:11px var(--mono);text-anchor:middle}
 .graph figcaption{padding:4px 8px 0}

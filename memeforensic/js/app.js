@@ -46,7 +46,7 @@ function fresh(q) {
   return {
     run: (S ? S.run : 0) + 1, q, det: null, mode: null, target: null, depth: DEPTH[$('#depth').value] || DEPTH.standard,
     token: null, tokenErr: null, creation: null, early: [],
-    txIndex: new Map(), labels: new Map(), lists: new Map(), W: new Map(), related: new Map(), meta: {},
+    txIndex: new Map(), labels: new Map(), kinds: {}, lists: new Map(), W: new Map(), related: new Map(), meta: {},
     steps: [], tab: 'overview', trace: { funding: null, out: null, path: null, busy: false }, busyMore: false, txFocus: null,
     started: Date.now(), finished: false,
   };
@@ -190,6 +190,18 @@ function collectCreated(addr) {
   }
 }
 
+// Which discovered addresses are personal wallets and which are pools / program accounts.
+async function classifyAddrs(list, run) {
+  const want = [...new Set(list)].filter((a) => a && !S.kinds[a]).slice(0, 300);
+  for (let i = 0; i < want.length; i += 100) {
+    const d = await api('kinds', { addresses: want.slice(i, i + 100).join(',') });
+    alive(run);
+    Object.assign(S.kinds, d.kinds);
+  }
+}
+const isProgramish = (a) => { const k = S.kinds[a]; return !!k && (k.kind === 'program' || k.kind === 'program-account'); };
+const kindText = (a) => { const k = S.kinds[a]; if (!k) return null; return k.kind === 'program-account' ? `compte de programme${k.ownerProgramName ? ` (${k.ownerProgramName})` : ''}` : k.kind === 'program' ? 'programme' : k.kind === 'wallet' ? 'wallet' : k.kind; };
+
 async function enrichTokens(run) {
   const need = [...S.related.keys()].filter((m) => !S.meta[m]);
   if (!need.length) return;
@@ -276,7 +288,8 @@ async function runToken(mint, run) {
         }
       }
       S.early = S.early.slice(0, 25);
-      for (const e of S.early) role(e.owner, 'Premier acheteur');
+      try { await classifyAddrs(S.early.map((e) => e.owner), run); } catch (e) { if (e instanceof Cancelled) throw e; }
+      for (const e of S.early) if (!isProgramish(e.owner)) role(e.owner, 'Premier acheteur');
       so.done(cm ? `Créé le ${fDT(ct.time)} · signataire ${short(creator)}${ct.launchpad ? ` · via ${ct.launchpad}` : ''}` : `Première transaction trouvée (${fDT(ct.time)}), sans instruction de création lisible`);
     } else {
       S.creation = { status: 'notReached', scanned: o.scanned };
@@ -340,7 +353,8 @@ async function cascade(main, run) {
   const cands = [];
   if (w.origin && w.origin.funder) cands.push(w.origin.funder.funder);
   for (const c of counterparties(main)) if (!cands.includes(c.addr)) cands.push(c.addr);
-  const pick = cands.filter((a) => a !== main && a !== S.target && !labelKind(a) && !(W(a).analyzed)).slice(0, S.depth.cascade);
+  try { await classifyAddrs(cands.slice(0, 60), run); } catch (e) { if (e instanceof Cancelled) throw e; }
+  const pick = cands.filter((a) => a !== main && a !== S.target && !labelKind(a) && !isProgramish(a) && !(W(a).analyzed)).slice(0, S.depth.cascade);
   if (!pick.length) return;
   step('Wallets liés à analyser').done(`${pick.length} wallet${pick.length > 1 ? 's' : ''} choisi${pick.length > 1 ? 's' : ''} : financeur initial et plus gros échanges en SOL`);
   for (const a of pick) {
@@ -351,6 +365,7 @@ async function cascade(main, run) {
 
 async function finalizeTokens(run) {
   for (const a of S.W.keys()) collectCreated(a);
+  try { await classifyAddrs(walletRows().map((r) => r.addr), run); } catch (e) { if (e instanceof Cancelled) throw e; }
   if (S.mode === 'token') S.related.delete(S.target);
   if (!S.related.size && S.mode !== 'token') return;
   const st = step('Noms des tokens créés par les wallets découverts');
@@ -657,8 +672,8 @@ function holdersTable(T) {
   <p class="muted small">« programme » = compte contrôlé par un programme (pool de liquidité, bonding curve…), pas un wallet personnel.</p>`;
 }
 function earlyTable() {
-  return `<table class="tbl"><thead><tr><th>Wallet</th><th>Quand</th><th class="r">Reçu</th><th>Transaction</th></tr></thead><tbody>${S.early.map((e) => `<tr><td>${addr(e.owner)}${e.sameTxAsCreation ? '<em class="role">dans la transaction de création</em>' : ''}</td><td>${fDT(e.time)}</td><td class="r">${fmt(e.amount)}</td><td>${sigLink(e.sig)}</td></tr>`).join('')}</tbody></table>
-  <p class="muted small">Wallets dont le solde de ce token a augmenté dans les premières transactions. Certains peuvent être des pools ou des programmes.</p>`;
+  return `<table class="tbl"><thead><tr><th>Wallet</th><th>Quand</th><th class="r">Reçu</th><th>Transaction</th></tr></thead><tbody>${S.early.map((e) => `<tr><td>${addr(e.owner)}${e.sameTxAsCreation ? '<em class="role">dans la transaction de création</em>' : ''}${isProgramish(e.owner) ? `<em class="role">${esc(kindText(e.owner))} — pas un acheteur</em>` : ''}</td><td>${fDT(e.time)}</td><td class="r">${fmt(e.amount)}</td><td>${sigLink(e.sig)}</td></tr>`).join('')}</tbody></table>
+  <p class="muted small">Adresses dont le solde de ce token a augmenté dans les premières transactions. Les comptes de programme (bonding curve, pool) sont signalés : ce ne sont pas des acheteurs.</p>`;
 }
 function walletBox() {
   const w = S.W.get(S.target);
@@ -692,7 +707,8 @@ function transactions() {
   const L = S.lists.get(focus);
   const rows = L.items.map((t) => {
     const m = txMain(t, focus);
-    const delta = t.focusSol ? `<span class="${t.focusSol > 0 ? 'pos' : 'neg'}">${t.focusSol > 0 ? '+' : ''}${fmt(t.focusSol)} SOL</span>` : '';
+    const delta = t.focusSol ? `<span class="${t.focusSol > 0 ? 'pos' : 'neg'}">${t.focusSol > 0 ? '+' : ''}${fmt(t.focusSol)} SOL</span>`
+      : t.trader && t.traderDelta ? `<span class="muted">${short(t.trader)} ${t.traderDelta > 0 ? '+' : ''}${fmt(t.traderDelta)}</span>` : '';
     return `<tr class="${t.ok ? '' : 'failed'}"><td>${fDate(t.time)}</td><td class="muted">${fTime(t.time)}</td><td><span class="ty">${esc(t.ok ? t.type : 'Échouée')}</span></td>
       <td>${m ? addr(m.from) : '—'}</td><td>${m ? addr(m.to) : '—'}</td><td class="r">${m ? fmt(m.amount) : '—'}${delta ? `<div class="small">${delta}</div>` : ''}</td><td>${m ? esc(tokName(m.asset)) : '—'}</td>
       <td class="r muted">${fmt(t.fee)}</td><td>${sigLink(t.signature)}${t.transfers.length > 1 ? `<button class="link small" data-txd="${t.signature}">+${t.transfers.length - 1}</button>` : ''}</td></tr>`;
@@ -734,7 +750,7 @@ function walletRows() {
   }
   for (const r of relations()) if (r.cat === 'indirect') add(r.b, 'Relation indirecte', r.sigs);
   for (const r of relations()) if (r.cat === 'shared') for (const w of r.b.split(',')) add(w, 'Financement commun');
-  return [...rows.values()].filter((x) => labelKind(x.addr) !== 'program');
+  return [...rows.values()].filter((x) => labelKind(x.addr) !== 'program' && !isProgramish(x.addr));
 }
 const ROLE_HELP = {
   'Financeur initial': 'A envoyé le tout premier SOL reçu par un wallet analysé.',
@@ -797,7 +813,7 @@ function graphSvg(E) {
     return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke-width="${1 + 3 * Math.sqrt(e.sol / maxSol)}" marker-end="url(#arr)"><title>${esc(short(e.from))} → ${esc(short(e.to))} · ${fmt(e.sol)} SOL · ${e.count} tx</title></line>`;
   }).join('');
   const circles = list.filter((n) => n.x != null).map((n) => {
-    const l = labelFor(n.a); const k = n.a === center ? 'c' : l && l.kind === 'exchange' ? 'x' : isKey(n.a) ? 'k' : '';
+    const l = labelFor(n.a); const k = n.a === center ? 'c' : l && l.kind === 'exchange' ? 'x' : isKey(n.a) ? 'k' : isProgramish(n.a) ? 'p' : '';
     return `<g class="n ${k}" data-inv="${n.a}" role="button" tabindex="0"><circle cx="${n.x}" cy="${n.y}" r="${n.a === center ? 11 : 7}"><title>${esc(n.a)}</title></circle><text x="${n.x}" y="${n.y + (n.a === center ? 26 : 19)}">${esc(l ? l.name : short(n.a, 3))}</text></g>`;
   }).join('');
   return `<figure class="graph"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Graphe des transferts directs"><defs><marker id="arr" viewBox="0 0 10 10" refX="16" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 10 5 0 10z"/></marker></defs><g class="ls">${lines}</g>${circles}</svg>
