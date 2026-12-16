@@ -570,7 +570,7 @@ function fanouts_() {
   for (const w of S.W.values()) {
     if (!w.analyzed) continue;
     const by = new Map();
-    for (const e of edges()) if (e.from === w.addr && e.sol > 0.05 && !labelKind(e.to) && !isProgramish(e.to)) {
+    for (const e of edges()) if (e.from === w.addr && e.sol > 0.05 && !labelKind(e.to) && S.kinds[e.to] && S.kinds[e.to].kind === 'wallet') {
       for (const sig of e.sigs) {
         const t = S.txIndex.get(sig); if (!t) continue;
         for (const tr of t.transfers) if (tr.from === w.addr && tr.to === e.to && tr.asset === 'SOL' && tr.amount > 0.05) {
