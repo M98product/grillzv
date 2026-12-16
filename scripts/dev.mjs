@@ -29,7 +29,9 @@ http.createServer(async (req, res) => {
   }
   let p = path.normalize(path.join(site, decodeURIComponent(url.pathname)));
   if (!p.startsWith(site)) { res.writeHead(403); res.end(); return; }
-  try { if ((await stat(p)).isDirectory()) p = path.join(p, 'index.html'); } catch { p = path.join(site, 'index.html'); }
+  // same clean URLs as Vercel: /app → app.html, /docs → docs.html
+  try { if ((await stat(p)).isDirectory()) p = path.join(p, 'index.html'); }
+  catch { p = existsSync(p + '.html') ? p + '.html' : path.join(site, 'index.html'); }
   try {
     const body = await readFile(p);
     res.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' });

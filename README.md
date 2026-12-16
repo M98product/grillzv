@@ -10,7 +10,7 @@ En ligne : déployé par Vercel depuis la branche `main` (actuellement sur quoru
 
 ```bash
 cp .env.example .env      # puis renseigner HELIUS_API_KEY (recommandé)
-npm run dev               # → http://localhost:3000
+npm run dev               # → http://localhost:3000 (présentation), /app, /docs
 npm test                  # tests du décodeur de transactions
 ```
 
@@ -61,7 +61,8 @@ lib/core.js          opérations : detect, token, wallet, history, origin, parse
 lib/parse.js         décodeur de transactions (transferts, wSOL, créations de tokens, autorités, variations de soldes)
 lib/cache.js         cache des transactions (mémoire, ou Upstash Redis si configuré)
 lib/constants.js     programmes, exchanges et bridges connus (avec source du libellé)
-memeforensic/        interface (HTML, CSS, JS sans framework, police Inter)
+memeforensic/        site : index.html (présentation, réseau 3D), app.html (/app), docs.html (/docs)
+                     css/base.css (charte commune), site.css, app.css · polices Geist Sans / Geist Mono
 scripts/dev.mjs      serveur local
 test/                tests du décodeur sur la structure d'une vraie transaction
 docs/                cahiers des charges d'origine
