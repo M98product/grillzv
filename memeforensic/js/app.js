@@ -432,7 +432,8 @@ function counterparties(addr) {
 function isKey(a) { const w = S.W.get(a); return w && (w.analyzed || a === S.target); }
 
 // Relations with their evidence, from facts to hypotheses.
-function relations() {
+function relations() { return memo('rel', relations_); }
+function relations_() {
   const R = [];
   const E = edges();
   const keys = [...S.W.values()].filter((w) => w.analyzed || w.addr === S.target).map((w) => w.addr);
@@ -554,7 +555,10 @@ function lookalikes() {
 }
 
 // Same exact SOL amount sent by one analyzed wallet to several different wallets (a fact, often used to prepare buying wallets).
-function fanouts() {
+const memoKey = () => `${S.txIndex.size}:${S.W.size}:${[...S.W.values()].filter((w) => w.analyzed).length}:${Object.keys(S.kinds).length}:${S.creation ? 1 : 0}`;
+function memo(name, fn) { const k = memoKey(); if (S['_m' + name] && S['_mk' + name] === k) return S['_m' + name]; const v = fn(); S['_m' + name] = v; S['_mk' + name] = k; return v; }
+function fanouts() { return memo('fan', fanouts_); }
+function fanouts_() {
   const out = [];
   for (const w of S.W.values()) {
     if (!w.analyzed) continue;
