@@ -26,12 +26,19 @@ async function api(op, params = {}) {
   const u = new URL(`/api/${op}`, location.origin);
   for (const [k, v] of Object.entries(params)) if (v != null && v !== '') u.searchParams.set(k, v);
   let r;
-  try { r = await fetch(u, { headers: { accept: 'application/json' } }); } catch { throw new AppError('NETWORK', 'Le serveur MemeForensic ne répond pas. Vérifiez votre connexion.'); }
+  for (let i = 0; i < 2; i++) {
+    try { r = await fetch(u, { headers: { accept: 'application/json' } }); } catch { r = null; }
+    if (r && ![502, 503, 504].includes(r.status)) break;
+    if (i === 0) await new Promise((ok) => setTimeout(ok, 1500));
+  }
+  if (!r) throw new AppError('NETWORK', 'Le serveur MemeForensic ne répond pas. Vérifiez votre connexion.');
   let j;
   try { j = await r.json(); } catch { throw new AppError('API', `Réponse invalide du serveur (HTTP ${r.status}). L'API n'est peut-être pas déployée.`); }
   if (!j.ok) throw new AppError(j.error && j.error.code, (j.error && j.error.message) || 'Erreur inconnue.');
   return j.data;
 }
+
+const DUST = 0.001;
 
 // ---------------------------------------------------------------- settings
 const DEPTH = {
@@ -144,7 +151,8 @@ async function findOrigin(addr, maxPages, run, st, parseCount = 12) {
 
 function funderFrom(addr, firstTxs) {
   for (const t of firstTxs) {
-    const tr = t.transfers.find((x) => x.to === addr && x.asset === 'SOL' && x.from && x.from !== addr && x.amount > 0);
+    // ignore dust (≤ 0.001 SOL): spam and address-poisoning transfers are not funding
+    const tr = t.transfers.find((x) => x.to === addr && x.asset === 'SOL' && x.from && x.from !== addr && x.amount > DUST);
     if (tr) return { funder: tr.from, amount: tr.amount, sig: t.signature, time: t.time };
   }
   return null;
@@ -389,6 +397,7 @@ function edges() {
     if (!t.ok) continue;
     for (const tr of t.transfers) {
       if (!tr.from || !tr.to || tr.from === tr.to || tr.kind !== 'transfer') continue;
+      if (tr.asset === 'SOL' && tr.amount <= DUST) continue; // dust is spam, not a relation
       const k = `${tr.from}>${tr.to}`;
       let e = E.get(k);
       if (!e) { e = { from: tr.from, to: tr.to, sol: 0, tokens: {}, count: 0, sigs: [], first: Infinity, last: 0 }; E.set(k, e); }
@@ -473,6 +482,8 @@ function relations() {
   // exchange matches: hypotheses only
   for (const m of exchangeMatches()) R.push({ cat: 'probable', a: m.dep.from, b: m.wd.to, title: `Correspondance possible via ${m.ex}`,
     text: `${short(m.dep.from)} a déposé ${fmt(m.dep.amount)} SOL sur ${m.ex}, puis ${short(m.wd.to)} a retiré ${fmt(m.wd.amount)} SOL du même exchange ${m.gap}. Montants et horaires proches : c'est une hypothèse, pas une preuve que ce sont les mêmes fonds.`, sigs: [m.dep.sig, m.wd.sig] });
+  for (const p of lookalikes()) R.push({ cat: 'hypothesis', a: p.fake, b: p.real, title: 'Adresse imitée (empoisonnement probable)',
+    text: `${p.fake} ressemble à ${p.real} (4 premiers et 4 derniers caractères identiques) et n'a envoyé que des montants infimes. C'est le schéma classique de l'empoisonnement d'adresse ; ce n'est pas une relation financière.`, sigs: [p.sig] });
   // bridges
   for (const t of S.txIndex.values()) if (t.type === 'Bridge' || t.programs.some((p) => /Wormhole|deBridge/.test(p.name))) {
     R.push({ cat: 'unknown', a: t.feePayer, b: '', title: 'Passage par un bridge', text: `Transaction via ${t.programs.filter((p) => /Wormhole|deBridge/.test(p.name)).map((p) => p.name).join(', ')}. Les fonds quittent Solana : la transaction d'arrivée sur l'autre réseau n'est pas reliée automatiquement.`, sigs: [t.signature], time: t.time });
@@ -510,6 +521,30 @@ function exchangeMatches() {
   return M.slice(0, 30);
 }
 
+// Look-alike addresses: same first and last 4 characters as a real counterparty, usually seen
+// through tiny "dust" transfers meant to get copied by mistake (address poisoning).
+function lookalikes() {
+  if (S._LA && S._LAk === S.txIndex.size) return S._LA;
+  const keys = new Set([...S.W.values()].filter((w) => w.analyzed).map((w) => w.addr));
+  const real = new Set(), dust = new Map();
+  for (const t of S.txIndex.values()) {
+    if (!t.ok) continue;
+    for (const tr of t.transfers) {
+      if (!tr.from || !tr.to) continue;
+      const touch = keys.has(tr.from) ? tr.to : keys.has(tr.to) ? tr.from : null;
+      if (!touch) continue;
+      if (tr.asset === 'SOL' && tr.amount <= DUST) { if (!dust.has(touch)) dust.set(touch, t.signature); }
+      else real.add(touch);
+    }
+  }
+  const out = [];
+  const sig = (a) => a.slice(0, 4) + a.slice(-4);
+  const bySig = new Map(); for (const r of real) bySig.set(sig(r), r);
+  for (const [d, s] of dust) { const r = bySig.get(sig(d)); if (r && r !== d) out.push({ fake: d, real: r, sig: s }); }
+  S._LAk = S.txIndex.size; S._LA = out;
+  return out;
+}
+
 function risks() {
   const R = [];
   const t = S.token;
@@ -529,6 +564,7 @@ function risks() {
       if (sells.length) R.push({ lvl: 'mid', text: `Le signataire de la création a vendu ce token dans ${sells.length} transaction${sells.length > 1 ? 's' : ''} parmi celles analysées.` });
     }
   }
+  for (const p of lookalikes()) R.push({ lvl: 'mid', text: `${p.fake.slice(0, 6)}…${p.fake.slice(-6)} imite ${p.real.slice(0, 6)}…${p.real.slice(-6)} (mêmes premiers et derniers caractères) et n'a envoyé que de la poussière : probable empoisonnement d'adresse. Ne copiez jamais une adresse depuis l'historique.` });
   const creators = new Map();
   for (const r of S.related.values()) creators.set(r.creator, (creators.get(r.creator) || 0) + 1);
   for (const [c, n] of creators) R.push({ lvl: n >= 3 ? 'high' : 'mid', text: `${short(c)} a initialisé ${n} autre${n > 1 ? 's' : ''} token${n > 1 ? 's' : ''} dans les transactions analysées.` });
@@ -695,7 +731,8 @@ function coverage() {
 
 // ---------------- Transactions
 function txMain(t, focus) {
-  const mine = t.transfers.filter((x) => x.from === focus || x.to === focus || x.asset === focus);
+  const ofToken = t.transfers.filter((x) => x.asset === focus);
+  const mine = ofToken.length ? ofToken : t.transfers.filter((x) => (x.from === focus || x.to === focus) && !(x.asset === 'SOL' && x.amount <= DUST));
   const pool = mine.length ? mine : t.transfers;
   return pool.slice().sort((a, b) => (b.asset === 'SOL') - (a.asset === 'SOL') || (b.amount || 0) - (a.amount || 0))[0] || null;
 }
@@ -705,7 +742,9 @@ function transactions() {
   const focus = S.txFocus && S.lists.has(S.txFocus) ? S.txFocus : focusList[0];
   S.txFocus = focus;
   const L = S.lists.get(focus);
-  const rows = L.items.map((t) => {
+  const failed = L.items.filter((t) => !t.ok).length;
+  const shown = S.showFailed ? L.items : L.items.filter((t) => t.ok);
+  const rows = shown.map((t) => {
     const m = txMain(t, focus);
     const delta = t.focusSol ? `<span class="${t.focusSol > 0 ? 'pos' : 'neg'}">${t.focusSol > 0 ? '+' : ''}${fmt(t.focusSol)} SOL</span>`
       : t.trader && t.traderDelta ? `<span class="muted">${short(t.trader)} ${t.traderDelta > 0 ? '+' : ''}${fmt(t.traderDelta)}</span>` : '';
@@ -715,7 +754,7 @@ function transactions() {
   }).join('');
   const sel = focusList.length > 1 ? `<label class="small">Historique de <select id="txFocus">${focusList.map((k) => `<option value="${k}" ${k === focus ? 'selected' : ''}>${esc(k === S.target ? `${short(k)} (analysée)` : short(k))}</option>`).join('')}</select></label>` : '';
   return `${sectionHead('Transactions', 'Chaque ligne est une transaction lue sur Solana. Le montant affiché est le mouvement principal ; « +n » montre les autres.', 'transactions')}
-  <div class="toolbar">${sel}<span class="muted small">${L.items.length} transaction${L.items.length > 1 ? 's' : ''}${L.done ? ' · historique complet' : ''}</span></div>
+  <div class="toolbar">${sel}<span class="muted small">${L.items.length} transaction${L.items.length > 1 ? 's' : ''}${L.done ? ' · historique complet' : ''}${failed ? ` · <label><input type="checkbox" id="showFailed" ${S.showFailed ? 'checked' : ''}> afficher les ${failed} échouée${failed > 1 ? 's' : ''}</label>` : ''}</span></div>
   <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Heure</th><th>Type</th><th>Source</th><th>Destination</th><th class="r">Montant</th><th>Actif</th><th class="r">Frais</th><th>Signature</th></tr></thead><tbody>${rows}</tbody></table></div>
   ${!L.done && L.cursor ? `<div class="more"><button class="btn ghost" data-more="${focus}" ${S.busyMore ? 'disabled' : ''}>${S.busyMore ? 'Chargement…' : 'Charger 50 transactions plus anciennes'}</button></div>` : ''}
   <div id="txd"></div>`;
@@ -740,7 +779,7 @@ function walletRows() {
   const rows = new Map();
   const add = (a, r, ev) => { if (!a || a === S.target) return; const x = rows.get(a) || { addr: a, roles: new Set(), sigs: [], in: 0, out: 0 }; if (r) x.roles.add(r); if (ev) x.sigs.push(...ev); rows.set(a, x); };
   for (const w of S.W.values()) for (const r of w.roles) add(w.addr, r);
-  if (S.target && S.mode !== 'signature') for (const c of counterparties(S.target)) {
+  if (S.target && S.mode !== 'signature' && S.mode !== 'token') for (const c of counterparties(S.target)) {
     const x = rows.get(c.addr) || { addr: c.addr, roles: new Set(), sigs: [], in: 0, out: 0 };
     x.in = c.in; x.out = c.out; x.sigs.push(...c.sigs);
     if (c.in > 0) x.roles.add('A envoyé des fonds à l\'adresse');
@@ -781,7 +820,7 @@ function relatedTokens() {
   return `${sectionHead('Related Tokens', intro, 'tokens')}
   <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Token</th><th>Mint address</th><th>Créé le</th><th>Initialisateur</th><th>Wallet associé</th><th>Plateforme</th><th>Transaction</th><th></th></tr></thead><tbody>${R.map((r) => {
     const m = S.meta[r.mint] || {};
-    return `<tr><td><b>${esc(m.name || 'Sans nom')}</b> <span class="muted">${esc(m.symbol || '')}</span></td><td>${addr(r.mint, { inv: false })}</td><td>${fDT(r.time)}</td><td>${addr(r.feePayer)}</td><td>${addr(r.creator)}</td><td class="muted">${esc(r.launchpad || '—')}</td><td>${sigLink(r.sig)}</td>
+    return `<tr><td><b>${m.name ? esc(m.name) : '<span class="muted">Nom inconnu</span>'}</b> <span class="muted">${esc(m.symbol || '')}</span></td><td>${addr(r.mint, { inv: false })}</td><td>${fDT(r.time)}</td><td>${addr(r.feePayer)}</td><td>${addr(r.creator)}</td><td class="muted">${esc(r.launchpad || '—')}</td><td>${sigLink(r.sig)}</td>
     <td><button class="btn ghost sm" data-inv="${r.mint}">Investiguer</button></td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
@@ -1166,7 +1205,10 @@ document.addEventListener('click', async (e) => {
   if (td) { const t = S.txIndex.get(td.dataset.txd); $('#txd').innerHTML = `<div class="modal" role="dialog"><div class="modal-in"><button class="icon close" data-close="1" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>${txDetail(t)}</div></div>`; return; }
   if (e.target.closest('[data-close]') || e.target.classList.contains('modal')) { $('#txd').innerHTML = ''; }
 });
-document.addEventListener('change', (e) => { if (e.target.id === 'txFocus' && S) { S.txFocus = e.target.value; render(); } });
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'txFocus' && S) { S.txFocus = e.target.value; render(); }
+  if (e.target.id === 'showFailed' && S) { S.showFailed = e.target.checked; render(); }
+});
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('#watch').hidden = true; const m = $('#txd'); if (m) m.innerHTML = ''; }
   if (e.key === 'Enter' && e.target.matches('.card[data-tab], g.n[data-inv]')) e.target.click();
