@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MemeForensic — Investigation blockchain des memecoins</title>
+<meta name="description" content="MemeForensic : une infrastructure propriétaire d'investigation blockchain spécialisée dans les memecoins. Indexation, traçage multi-hop, origine des tokens, exchanges, bridges, clusters. Chaque résultat vient avec ses preuves.">
+<meta name="theme-color" content="#0b0d0c">
+<meta property="og:title" content="MemeForensic — Investigation blockchain des memecoins">
+<meta property="og:description" content="Suivre les fonds, wallet après wallet, preuve après preuve. Solana d'abord.">
+<meta property="og:type" content="website">
+<link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/schibsted-grotesk-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#contenu">Aller au contenu</a>
+
+<header class="top" id="top">
+  <a class="logo" href="#top" aria-label="MemeForensic, accueil">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 23 15 9l10 8" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7" cy="23" r="3.2" fill="currentColor"/><circle cx="15" cy="9" r="3.2" fill="var(--ground)" stroke="currentColor" stroke-width="1.6"/><circle cx="25" cy="17" r="3.2" fill="var(--accent)"/></svg>
+    <span>Meme<i>Forensic</i></span>
+  </a>
+  <nav class="links" aria-label="Navigation principale">
+    <a href="#moteurs">Moteurs</a>
+    <a href="#preuves">Preuves</a>
+    <a href="#infra">Infrastructure</a>
+    <a href="#feuille">Feuille de route</a>
+  </nav>
+  <div class="cta">
+    <span class="state"><i></i>En construction</span>
+    <a class="btn btn-main" href="#dossier">Lire le dossier</a>
+  </div>
+  <details class="menu">
+    <summary><span class="o">Menu</span><span class="c">Fermer</span></summary>
+    <nav class="drawer" aria-label="Navigation mobile">
+      <a href="#dossier">Le projet <span>00</span></a>
+      <a href="#moteurs">Moteurs <span>01–08</span></a>
+      <a href="#preuves">Preuves <span>09</span></a>
+      <a href="#infra">Infrastructure <span>10</span></a>
+      <a href="#securite">Sécurité <span>11</span></a>
+      <a href="#feuille">Feuille de route <span>12</span></a>
+      <a href="#mission">Mission immédiate <span>13</span></a>
+    </nav>
+  </details>
+</header>
+
+<main id="contenu">
+
+<!-- ============ HERO ============ -->
+<section class="hero">
+  <canvas class="scene" id="scene" aria-hidden="true"></canvas>
+  <div class="say">
+    <p class="file mono"><span>Dossier MF-001</span><span>Chaîne : Solana</span><span>Statut : fondations</span></p>
+    <h1>Chaque memecoin laisse des <em>traces.</em></h1>
+    <p class="lead">MemeForensic est une infrastructure d'investigation blockchain spécialisée dans les memecoins. Elle récupère, indexe et retrace les transactions pour relier les wallets, retrouver les anciens tokens de leurs créateurs et reconstituer les flux financiers.</p>
+    <div class="go">
+      <a class="btn btn-main" href="#dossier">Lire le dossier</a>
+      <a class="btn btn-line" href="#feuille">Feuille de route</a>
+    </div>
+  </div>
+  <p class="scene-note mono">Schéma illustratif · adresses et montants fictifs</p>
+  <ul class="legend mono" aria-label="Légende du schéma">
+    <li><i class="l-solid"></i>Transaction vérifiée</li>
+    <li><i class="l-dash"></i>Financement commun</li>
+    <li><i class="l-dot"></i>Hypothèse</li>
+    <li><i class="l-break"></i>Rupture de traçabilité</li>
+  </ul>
+</section>
+
+<!-- ============ 00 PROJET ============ -->
+<section class="sec intro" id="dossier">
+  <div class="wrap">
+    <p class="k mono">00 · Présentation du projet</p>
+    <h2 class="big">Un moteur propriétaire, <em>pas un simple écran</em> posé sur les données des autres.</h2>
+    <div class="cols">
+      <p>L'objectif est de créer un système capable de récupérer, d'indexer, d'analyser et de retracer les transactions blockchain, afin d'identifier les relations entre wallets, de retrouver les anciens tokens créés par des wallets associés et de reconstituer les flux financiers.</p>
+      <p>La mission principale est de développer un véritable moteur d'investigation, dont les données vivent dans notre propre infrastructure. Solana est la première blockchain ciblée ; l'architecture est pensée pour accueillir les suivantes.</p>
+    </div>
+    <ul class="chains">
+      <li class="on"><b>Solana</b><span class="mono">Première cible</span></li>
+      <li><b>Ethereum</b><span class="mono">Ensuite</span></li>
+      <li><b>Base</b><span class="mono">Ensuite</span></li>
+      <li><b>BNB Chain</b><span class="mono">Ensuite</span></li>
+      <li><b>Autres</b><span class="mono">Si pertinent</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ MOTEURS ============ -->
+<div id="moteurs" class="wrap band"><p class="k mono">Les moteurs</p><p class="band-t">Huit pièces, un seul dossier.</p></div>
+
+<!-- 01 INDEXEUR -->
+<section class="sec piece" id="indexeur">
+  <div class="wrap grid">
+    <header class="head">
+      <p class="no mono">01</p>
+      <h2>Récupération <em>&amp; indexation</em></h2>
+      <p class="lead">Un indexeur capable de récupérer les transactions historiques et les nouveaux événements en continu, puis de les conserver chez nous.</p>
+      <p class="guard"><b>Garde-fou</b>Ne pas dépendre exclusivement des recherches effectuées à la demande de l'utilisateur.</p>
+    </header>
+    <div class="body">
+      <h3 class="sub mono">Technologies et sources à étudier</h3>
+      <ul class="rows">
+        <li><b>Solana RPC</b><span>Accès direct au réseau</span></li>
+        <li><b>Helius API</b><span>Historique et données enrichies</span></li>
+        <li><b>Yellowstone Geyser</b><span>Flux d'événements en continu</span></li>
+        <li><b>Solana WebSocket</b><span>Écoute des nouveaux événements</span></li>
+        <li><b>Solscan API</b><span>En complément</span></li>
+        <li><b>Jupiter API</b><span>Identifier les swaps lorsque nécessaire</span></li>
+      </ul>
+      <h3 class="sub mono">Données à récupérer</h3>
+      <ul class="chips mono">
+        <li>Signatures des transactions</li><li>Transactions historiques</li><li>Transferts SOL</li><li>Transferts SPL Tokens</li><li>Token-2022</li><li>Instructions principales</li><li>Inner instructions</li><li>Wallets impliqués</li><li>Programmes utilisés</li><li>Créations de tokens</li><li>Modifications des autorités</li><li>Horodatages</li><li>Montants</li><li>Frais de transaction</li><li>Statuts de confirmation</li>
+      </ul>
+      <h3 class="sub mono">À prévoir</h3>
+      <ul class="ticks two">
+        <li>Synchronisation continue</li><li>Indexation historique</li><li>Pagination</li><li>Gestion des erreurs</li><li>Déduplication</li><li>Reprise après interruption</li><li>Gestion des quotas API</li><li>Réconciliation des données après confirmation des transactions</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 02 DEEP TRACE -->
+<section class="sec piece" id="trace">
+  <div class="wrap grid">
+    <header class="head">
+      <p class="no mono">02</p>
+      <h2>Deep Trace <em>Engine</em></h2>
+      <p class="lead">L'un des composants les plus importants : retrouver les relations financières entre plusieurs wallets, même lorsqu'ils ne se sont jamais directement transféré de fonds.</p>
+      <p class="guard"><b>Garde-fou</b>Ne pas confondre circulation de fonds et identité commune des propriétaires.</p>
+    </header>
+    <div class="body">
+      <figure class="hops">
+        <ol>
+          <li><b>A</b></li>
+          <li><b>B</b></li>
+          <li><b>C</b></li>
+          <li><b>D</b></li>
+          <li><b>E</b></li>
+        </ol>
+        <figcaption>A et E n'ont jamais échangé directement. Le moteur reconstruit le chemin à partir des transactions vérifiées, avec une profondeur d'exploration configurable.</figcaption>
+      </figure>
+      <h3 class="sub mono">Fonctionnalités</h3>
+      <ul class="ticks two">
+        <li>Traçage multi-hop</li><li>Identification des wallets intermédiaires</li><li>Sources de financement communes</li><li>Transferts successifs</li><li>Transferts fractionnés</li><li>Regroupements de fonds</li><li>Flux circulaires</li><li>Analyse chronologique</li><li>Comparaison des montants</li><li>Identification des relations récurrentes</li>
+      </ul>
+      <h3 class="sub mono">Conservé pour chaque relation</h3>
+      <ul class="chips mono">
+        <li>Adresses concernées</li><li>Signatures de transactions</li><li>Montants</li><li>Dates</li><li>Nombre d'intermédiaires</li><li>Type de relation</li><li>Preuves associées</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 03 TOKEN ORIGIN -->
+<section class="sec piece" id="origine">
+  <div class="wrap grid">
+    <header class="head">
+      <p class="no mono">03</p>
+      <h2>Token Origin <em>&amp; Creator Tracker</em></h2>
+      <p class="lead">Retrouver les autres tokens créés par les wallets associés à un token principal, et tenir un index historique des créations de tokens.</p>
+      <p class="guard"><b>Garde-fou</b>Ne jamais présenter un acheteur ou un payeur comme le véritable créateur sans preuve.</p>
+    </header>
+    <div class="body">
+      <h3 class="sub mono">Scénario : l'utilisateur colle le Mint Address d'un memecoin</h3>
+      <ol class="steps">
+        <li>Identifie le token.</li>
+        <li>Récupère son historique de transactions.</li>
+        <li>Identifie son initialisateur.</li>
+        <li>Identifie ses autorités de mint.</li>
+        <li>Identifie les wallets impliqués dans son lancement.</li>
+        <li>Analyse leurs historiques.</li>
+        <li>Recherche les autres tokens créés par ces wallets.</li>
+        <li>Explore les wallets impliqués dans ces nouveaux tokens.</li>
+        <li>Continue l'investigation en cascade selon la profondeur définie.</li>
+      </ol>
+      <h3 class="sub mono">Six rôles à ne jamais confondre</h3>
+      <ul class="roles">
+        <li><b>Initialisateur du mint</b></li>
+        <li><b>Payeur des frais</b></li>
+        <li><b>Mint authority</b></li>
+        <li><b>Freeze authority</b></li>
+        <li><b>Premiers acheteurs</b></li>
+        <li><b>Wallets ayant participé au lancement</b></li>
+      </ul>
+      <h3 class="sub mono">Récupéré pour chaque token découvert</h3>
+      <ul class="chips mono">
+        <li>Nom</li><li>Symbole</li><li>Mint Address</li><li>Date de création</li><li>Initialisateur identifiable</li><li>Autorité initiale</li><li>Autorité actuelle</li><li>Premiers acheteurs</li><li>Historique des transactions</li><li>Wallets associés</li><li>Performance historique observable</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 04 WALLET DISCOVERY -->
+<section class="sec piece" id="wallets">
+  <div class="wrap grid">
+    <header class="head">
+      <p class="no mono">04</p>
+      <h2>Wallet Discovery <em>Engine</em></h2>
+      <p class="lead">Pour chaque wallet découvert, analyser son historique complet disponible, et permettre d'ouvrir une nouvelle investigation à partir de chaque adresse.</p>
+    </header>
+    <div class="body">
+      <h3 class="sub mono">À identifier</h3>
+      <ul class="ticks two">
+        <li>Première transaction observée</li><li>Première source de financement identifiable</li><li>Derniers mouvements</li><li>Transferts entrants</li><li>Transferts sortants</li><li>Tokens détenus</li><li>Tokens précédemment détenus, lorsque les données le permettent</li><li>Interactions avec des exchanges</li><li>Interactions avec des bridges</li><li>Autres wallets associés</li><li>Tokens créés ou initialisés</li><li>Relations directes et indirectes</li>
+      </ul>
+      <h3 class="sub mono">Exploration récursive, bornée</h3>
+      <ul class="chips mono">
+        <li>Profondeur configurable</li><li>Nombre maximal de wallets</li><li>Limitation des doublons</li><li>Gestion des boucles</li><li>Historique des explorations</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 05 EXCHANGE -->
+<section class="sec piece" id="exchanges">
+  <div class="wrap grid">
+    <header class="head">
+      <p class="no mono">05</p>
+      <h2>Exchange Forensics <em>Engine</em></h2>
+      <p class="lead">Une expertise spécifique dans l'analyse des flux passant par les exchanges, appuyée sur une base des adresses publiques identifiées.</p>
+      <p class="guard"><b>Garde-fou</b>Ne jamais affirmer que des fonds sont identiques uniquement parce que les montants et les horaires correspondent.</p>
+      <p class="guard"><b>Garde-fou</b>Ne pas prétendre avoir accès aux registres internes privés des exchanges.</p>
+    </header>
+    <div class="body">
+      <h3 class="sub mono">Exchanges couverts</h3>
+      <ul class="names">
+        <li>Binance</li><li>Coinbase</li><li>Kraken</li><li>OKX</li><li>Bybit</li><li class="more">Autres exchanges pertinents</li>
+      </ul>
+      <h3 class="sub mono">Fiche de chaque adresse</h3>
+      <ul class="chips mono">
+        <li>Exchange</li><li>Blockchain</li><li>Type de wallet</li><li>Rôle identifié</li><li>Source de vérification</li><li>Première observation</li><li>Dernière vérification</li><li>Niveau de confiance</li>
+      </ul>
+      <h3 class="sub mono">Analysé</h3>
+      <ul class="chips mono">
+        <li>Dépôts</li><li>Retraits</li><li>Montants</li><li>Horodatages</li><li>Adresses sources</li><li>Adresses destinations</li><li>Frais</li><li>Transactions associées</li><li>Historique des mouvements</li>
+      </ul>
+
+      <div class="inset">
+        <h3>Temporal <em>&amp; Amount Correlation</em></h3>
+        <p>Un moteur de corrélation compare les mouvements financiers observables. Chaque correspondance est présentée comme une hypothèse, avec ses preuves et un niveau de confiance justifié.</p>
+        <ul class="cases">
+          <li>Un wallet envoie 10 SOL vers une adresse d'exchange.</li>
+          <li>Un retrait de montant proche apparaît ultérieurement.</li>
+          <li>Plusieurs transactions présentent des correspondances temporelles.</li>
+          <li>Plusieurs wallets présentent des habitudes de dépôt similaires.</li>
+        </ul>
+        <ul class="chips mono">
+          <li>Montants identiques ou proches</li><li>Fenêtres temporelles</li><li>Frais</li><li>Fractionnement</li><li>Regroupement</li><li>Fréquence</li><li>Récurrence des comportements</li>
+        </ul>
+        <p class="break"><i></i>Lorsqu'un flux devient impossible à suivre, le point de rupture de traçabilité est enregistré clairement.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 06 BRIDGES -->
+<section class="sec piece" id="bridges">
+  <div class="wrap grid">
+    <header class="head">
+      <p class="no mono">06</p>
+      <h2>Bridge <em>&amp; Cross-Chain Tracking</em></h2>
+      <p class="lead">Suivre les transferts entre blockchains, à partir d'une base de données des bridges connus et de leurs mécanismes.</p>
+      <p class="guard"><b>Garde-fou</b>Distinguer les correspondances confirmées des simples similitudes de montants ou de temps.</p>
+    </header>
+    <div class="body">
+      <div class="span">
+        <div class="side"><span class="mono">Réseau de départ</span><b>Transaction de départ</b></div>
+        <div class="mid mono"><span>Protocole</span><span>Montant</span><span>Frais</span><span>Horodatage</span><span>Identifiant de message</span></div>
+        <div class="side"><span class="mono">Réseau d'arrivée</span><b>Transaction de destination</b></div>
+      </div>
+      <h3 class="sub mono">Analysé</h3>
+      <ul class="ticks two">
+        <li>Transactions de départ</li><li>Protocoles utilisés</li><li>Montants transférés</li><li>Frais</li><li>Horodatages</li><li>Transactions de destination</li><li>Identifiants de messages, lorsque disponibles</li><li>Correspondances entre les deux réseaux</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 07 CLUSTERS -->
+<section class="sec piece" id="clusters">
+  <div class="wrap grid">
+    <header class="head">
+      <p class="no mono">07</p>
+      <h2>Wallet Cluster <em>Engine</em></h2>
+      <p class="lead">Regrouper les wallets qui présentent des relations observables.</p>
+      <p class="guard"><b>Garde-fou</b>Un cluster représente un ensemble d'adresses liées par des indices observables, pas nécessairement une seule personne.</p>
+    </header>
+    <div class="body">
+      <h3 class="sub mono">Critères</h3>
+      <ul class="ticks two">
+        <li>Financements communs</li><li>Transferts récurrents</li><li>Intermédiaires communs</li><li>Achats coordonnés</li><li>Activités similaires</li><li>Interactions communes avec des programmes</li><li>Participation à plusieurs lancements</li><li>Relations historiques</li>
+      </ul>
+      <h3 class="sub mono">Enregistré pour chaque cluster</h3>
+      <ul class="chips mono">
+        <li>Nombre de wallets</li><li>Wallets principaux</li><li>Wallets intermédiaires</li><li>Première activité</li><li>Dernière activité</li><li>Relations identifiées</li><li>Transactions justificatives</li><li>Niveau de confiance</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 08 TEMPS REEL -->
+<section class="sec piece" id="temps-reel">
+  <div class="wrap grid">
+    <header class="head">
+      <p class="no mono">08</p>
+      <h2>Real-Time <em>Monitoring</em></h2>
+      <p class="lead">Un système de surveillance continue : chaque nouvelle transaction traverse la même chaîne de traitement, jusqu'à l'alerte.</p>
+    </header>
+    <div class="body">
+      <ol class="pipe">
+        <li><span class="mono">1</span>Écouter les nouvelles transactions</li>
+        <li><span class="mono">2</span>Récupérer les données</li>
+        <li><span class="mono">3</span>Décoder les instructions</li>
+        <li><span class="mono">4</span>Actualiser les index</li>
+        <li><span class="mono">5</span>Rechercher de nouvelles relations</li>
+        <li><span class="mono">6</span>Actualiser les clusters</li>
+        <li><span class="mono">7</span>Déclencher des alertes</li>
+      </ol>
+      <h3 class="sub mono">Avec</h3>
+      <ul class="chips mono">
+        <li>Yellowstone Geyser, lorsque pertinent</li><li>WebSockets</li><li>Solana RPC</li><li>Workers asynchrones</li>
+      </ul>
+      <h3 class="sub mono">Affiché et enregistré</h3>
+      <ul class="ticks two">
+        <li>Heure de dernière synchronisation</li><li>Latence</li><li>État des fournisseurs</li><li>Transactions en attente</li><li>Transactions confirmées</li><li>Erreurs de synchronisation</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 09 PREUVES ============ -->
+<section class="sec proof" id="preuves">
+  <div class="wrap">
+    <p class="k mono">09 · Precision &amp; Evidence Engine</p>
+    <h2 class="big">La fiabilité est une priorité absolue. <em>Chaque résultat vient avec ses preuves.</em></h2>
+
+    <div class="proof-grid">
+      <div>
+        <h3 class="sub mono">Sept catégories, du constat à l'hypothèse</h3>
+        <ol class="ladder">
+          <li><i class="s1"></i><b class="mono">Verified transaction</b></li>
+          <li><i class="s2"></i><b class="mono">Direct connection</b></li>
+          <li><i class="s3"></i><b class="mono">Indirect connection</b></li>
+          <li><i class="s4"></i><b class="mono">Shared funding</b></li>
+          <li><i class="s5"></i><b class="mono">Behavioral similarity</b></li>
+          <li><i class="s6"></i><b class="mono">Possible association</b></li>
+          <li><i class="s7"></i><b class="mono">Unconfirmed</b></li>
+        </ol>
+      </div>
+      <div>
+        <h3 class="sub mono">Pour chaque détection</h3>
+        <ul class="ticks">
+          <li>Expliquer pourquoi elle existe.</li>
+          <li>Fournir les signatures des transactions.</li>
+          <li>Fournir les adresses.</li>
+          <li>Fournir les dates et montants.</li>
+          <li>Indiquer les limites de l'analyse.</li>
+        </ul>
+        <h3 class="sub mono">Mesuré, sur des données historiques annotées</h3>
+        <ul class="chips mono">
+          <li>Précision</li><li>Faux positifs</li><li>Faux négatifs</li><li>Couverture historique</li><li>Transactions correctement décodées</li><li>Latence d'indexation</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="vows">
+      <p><span class="mono">Règle</span>Ne jamais inventer un score de confiance.</p>
+      <p><span class="mono">Règle</span>Ne jamais annoncer une précision de 99&nbsp;% ou 100&nbsp;% sans tests reproductibles.</p>
+      <p><span class="mono">Méthode</span>Un système de calibration fondé sur des données historiques annotées.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 10 INFRA ============ -->
+<section class="sec piece" id="infra">
+  <div class="wrap grid">
+    <header class="head">
+      <p class="no mono">10</p>
+      <h2>Base de données <em>&amp; infrastructure</em></h2>
+      <p class="lead">Une architecture modulaire et évolutive.</p>
+      <p class="guard"><b>Garde-fou</b>Éviter de refaire les mêmes recherches historiques à chaque demande utilisateur.</p>
+    </header>
+    <div class="body">
+      <div class="stack">
+        <div>
+          <h3 class="sub mono">Backend</h3>
+          <ul class="list"><li>Python</li><li>FastAPI</li><li>API REST</li><li>WebSockets</li></ul>
+        </div>
+        <div>
+          <h3 class="sub mono">Données</h3>
+          <ul class="list"><li>PostgreSQL</li><li>Redis</li><li>Index de transactions</li><li>Index de wallets</li><li>Index de créations de tokens</li><li>Index d'adresses d'exchanges</li><li>Historique des relations</li></ul>
+        </div>
+        <div>
+          <h3 class="sub mono">Infrastructure</h3>
+          <ul class="list"><li>Workers asynchrones</li><li>Files de tâches</li><li>Cache</li><li>Monitoring</li><li>Logs</li><li>Gestion des erreurs</li><li>Système de reprise après interruption</li></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 11 SECURITE ============ -->
+<section class="sec piece" id="securite">
+  <div class="wrap grid">
+    <header class="head">
+      <p class="no mono">11</p>
+      <h2>Sécurité</h2>
+      <p class="lead">Uniquement des données publiques et des sources autorisées. Aucune clé ne nous est jamais confiée.</p>
+    </header>
+    <div class="body">
+      <ul class="never">
+        <li><span class="mono">Jamais</span>Demander de seed phrase.</li>
+        <li><span class="mono">Jamais</span>Demander de clé privée.</li>
+        <li><span class="mono">Jamais</span>Stocker de clés privées.</li>
+      </ul>
+      <ul class="ticks two">
+        <li>Utiliser uniquement des données publiques et des sources autorisées</li><li>Protéger les clés API</li><li>Sécuriser les endpoints</li><li>Ajouter des limites de requêtes</li><li>Protéger les données des utilisateurs</li><li>Documenter les accès aux données</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 12 FEUILLE DE ROUTE ============ -->
+<section class="sec road" id="feuille">
+  <div class="wrap">
+    <p class="k mono">12 · Stratégie de développement</p>
+    <h2 class="big">Développer <em>par étapes.</em></h2>
+    <ol class="phases">
+      <li class="now">
+        <p class="ph mono">Phase 1 <span>Point de départ</span></p>
+        <h3>Fondations</h3>
+        <ul><li>Indexeur Solana</li><li>Récupération historique</li><li>Recherche de tokens</li><li>Recherche de wallets</li><li>Stockage des transactions</li></ul>
+      </li>
+      <li>
+        <p class="ph mono">Phase 2</p>
+        <h3>Investigation</h3>
+        <ul><li>Deep Trace Engine</li><li>Wallet Discovery</li><li>Token Creator Tracker</li><li>Recherche des anciens tokens</li><li>Wallet Cluster Engine</li></ul>
+      </li>
+      <li>
+        <p class="ph mono">Phase 3</p>
+        <h3>Exchange Intelligence</h3>
+        <ul><li>Base d'adresses d'exchanges</li><li>Analyse des dépôts</li><li>Analyse des retraits</li><li>Corrélations temporelles</li><li>Bridge tracking</li></ul>
+      </li>
+      <li>
+        <p class="ph mono">Phase 4</p>
+        <h3>Temps réel</h3>
+        <ul><li>Indexation continue</li><li>Surveillance</li><li>Détection des nouvelles relations</li><li>Alertes</li></ul>
+      </li>
+      <li>
+        <p class="ph mono">Phase 5</p>
+        <h3>Expansion</h3>
+        <ul><li>Ethereum</li><li>Base</li><li>BNB Chain</li><li>API commerciale</li><li>Infrastructure multichain</li></ul>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ 13 MISSION ============ -->
+<section class="sec piece" id="mission">
+  <div class="wrap grid">
+    <header class="head">
+      <p class="no mono">13</p>
+      <h2>Mission <em>immédiate</em></h2>
+      <p class="lead">Examiner d'abord le projet et les fichiers existants, sans reconstruire inutilement ce qui fonctionne déjà. Puis développer progressivement le système.</p>
+      <p class="guard"><b>Garde-fou</b>Ne jamais simuler une fonctionnalité en prétendant qu'elle fonctionne réellement.</p>
+    </header>
+    <div class="body">
+      <h3 class="sub mono">Avant de développer</h3>
+      <ol class="steps">
+        <li>Auditer l'architecture.</li>
+        <li>Identifier les fonctionnalités déjà implémentées.</li>
+        <li>Identifier les API nécessaires.</li>
+        <li>Vérifier leur disponibilité et leurs limites.</li>
+        <li>Proposer l'architecture backend.</li>
+        <li>Identifier les difficultés techniques.</li>
+      </ol>
+      <h3 class="sub mono">Ensuite</h3>
+      <ul class="ticks">
+        <li>Commencer par un indexeur Solana fonctionnel et un premier moteur d'investigation capable de retrouver les transactions et les relations entre wallets.</li>
+        <li>Tester chaque fonctionnalité avec de véritables transactions vérifiables.</li>
+        <li>Si une API nécessite une clé, expliquer comment la configurer dans un fichier d'environnement sécurisé.</li>
+        <li>Ne pas bloquer inutilement le développement : prendre des décisions techniques raisonnables et les documenter.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ OBJECTIF FINAL ============ -->
+<section class="sec final" id="objectif">
+  <div class="wrap">
+    <p class="k mono">Objectif final</p>
+    <h2 class="huge">Devenir une référence dans l'intelligence et l'investigation <em>blockchain.</em></h2>
+    <ul class="aims">
+      <li>La récupération exhaustive des transactions disponibles</li>
+      <li>Le traçage des flux financiers</li>
+      <li>La découverte des wallets intermédiaires</li>
+      <li>L'identification des relations entre wallets</li>
+      <li>La découverte des anciens tokens créés</li>
+      <li>L'analyse des exchanges</li>
+      <li>La corrélation temporelle et financière</li>
+      <li>Le suivi des bridges</li>
+      <li>L'analyse multichain</li>
+    </ul>
+    <p class="creed">Un moteur <em>propriétaire, fiable, vérifiable,</em> capable d'évoluer à grande échelle.</p>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="logo" href="#top"><span>Meme<i>Forensic</i></span></a>
+    <p>Infrastructure d'investigation blockchain spécialisée dans les memecoins. Projet en construction : aucune fonctionnalité n'est présentée ici comme disponible avant d'avoir été testée sur de véritables transactions.</p>
+    <nav aria-label="Pied de page">
+      <a href="#dossier">Le projet</a>
+      <a href="#moteurs">Moteurs</a>
+      <a href="#preuves">Preuves</a>
+      <a href="#feuille">Feuille de route</a>
+      <a href="MASTER_PROMPT.md">Document source</a>
+    </nav>
+    <p class="mono fine">Données publiques uniquement · Aucune clé privée, aucune seed phrase</p>
+  </div>
+</footer>
+
+<script src="js/site.js" defer></script>
+</body>
+</html>
